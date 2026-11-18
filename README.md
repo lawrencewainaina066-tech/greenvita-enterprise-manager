@@ -68,7 +68,7 @@ npm run build
 
 Working development workflows include biomass harvest recording, inventory item registration, production batch creation, laboratory result recording, dashboard totals, and the GV-001 experimental feedstock calculation. The AI screen now calls a server-side status endpoint, but no AI provider adapter or API key is configured by default.
 
-Sales & Distribution, Finance, Reports, Administration and Research & Crop Trials are roadmap placeholders, not completed workflows. Authentication, role-based permissions, database migrations, immutable audit records, inventory movement/lot traceability, backups, monitoring and a security review are not yet implemented. The API intentionally refuses to start with `ENVIRONMENT=production` until these controls are completed.
+Sales & Distribution, Finance, Reports, Administration and Research & Crop Trials are roadmap placeholders, not completed workflows. Authentication, role-based permissions, tamper-resistant audit controls, inventory lot traceability, backups, monitoring and a security review are not yet implemented. Alembic now runs a baseline schema migration automatically at API container startup; future schema changes must be added as explicit migration revisions. The API intentionally refuses to start with `ENVIRONMENT=production` until these controls are completed.
 
 ## Scientific and regulatory note
 
@@ -95,4 +95,4 @@ Inventory movement examples:
 
 Batch status changes use `PATCH /api/v1/batches/{batch_code}/status`. Every transition is recorded in batch history. These endpoints are currently development-only and are not protected by user authentication; do not expose this API publicly or use it for real commercial stock control yet.
 
-Backend tests cover request validation, inventory balances, batch transitions, laboratory-result linkage and database health.
+Backend tests cover request validation, inventory balances, batch transitions, laboratory-result linkage, database health and clean-database migration.
