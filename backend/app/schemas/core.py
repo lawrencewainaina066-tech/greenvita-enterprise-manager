@@ -1,37 +1,56 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-class HarvestCreate(BaseModel):
+
+class StrictInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+
+class HarvestCreate(StrictInput):
     species: str = Field(min_length=2, max_length=120)
-    plot_code: str = "DEMO-01"
-    fresh_kg: float = Field(gt=0)
-    dry_kg: float = Field(gt=0)
-    notes: str = ""
+    plot_code: str = Field(default="DEMO-01", min_length=1, max_length=80)
+    fresh_kg: float = Field(gt=0, allow_inf_nan=False)
+    dry_kg: float = Field(gt=0, allow_inf_nan=False)
+    notes: str = Field(default="", max_length=2000)
 
-class InventoryCreate(BaseModel):
+    @model_validator(mode="after")
+    def validate_weights(self):
+        if self.dry_kg > self.fresh_kg:
+            raise ValueError("Dry weight cannot exceed fresh weight")
+        return self
+
+
+class InventoryCreate(StrictInput):
     name: str = Field(min_length=2, max_length=160)
-    category: str = "raw_material"
-    quantity: float = Field(ge=0)
-    unit: str = "kg"
-    reorder_level: float = Field(ge=0, default=0)
+    category: str = Field(default="raw_material", min_length=2, max_length=80)
+    quantity: float = Field(ge=0, allow_inf_nan=False)
+    unit: str = Field(default="kg", min_length=1, max_length=30)
+    reorder_level: float = Field(default=0, ge=0, allow_inf_nan=False)
 
-class BatchCreate(BaseModel):
+
+class BatchCreate(StrictInput):
     batch_code: str = Field(min_length=3, max_length=80)
-    product_code: str
-    product_name: str
-    target_quantity: float = Field(gt=0)
-    unit: str = "L"
+    product_code: str = Field(min_length=2, max_length=80)
+    product_name: str = Field(min_length=2, max_length=160)
+    target_quantity: float = Field(gt=0, allow_inf_nan=False)
+    unit: str = Field(default="L", min_length=1, max_length=30)
 
-class LabResultCreate(BaseModel):
-    batch_code: str
-    parameter: str
-    result_value: float
-    unit: str
-    method: str = ""
-    laboratory: str = ""
 
-class FormulationCalculate(BaseModel):
-    target_volume_litres: float = Field(gt=0, le=1000000)
-    tithonia_dm_percent: float = Field(gt=0, le=100)
-    calliandra_dm_percent: float = Field(gt=0, le=100)
-    tagasaste_dm_percent: float = Field(gt=0, le=100)
-    dry_matter_per_100l_kg: float = Field(default=10, gt=0)
+class LabResultCreate(StrictInput):
+    batch_code: str = Field(min_length=3, max_length=80)
+    parameter: str = Field(min_length=1, max_length=120)
+    result_value: float = Field(allow_inf_nan=False)
+    unit: str = Field(min_length=1, max_length=40)
+    method: str = Field(default="", max_length=160)
+    laboratory: str = Field(default="", max_length=160)
+
+
+class FormulationCalculate(StrictInput):
+    target_volume_litres: float = Field(gt=0, le=1000000, allow_inf_nan=False)
+    tithonia_dm_percent: float = Field(gt=0, le=100, allow_inf_nan=False)
+    calliandra_dm_percent: float = Field(gt=0, le=100, allow_inf_nan=False)
+    tagasaste_dm_percent: float = Field(gt=0, le=100, allow_inf_nan=False)
+    dry_matter_per_100l_kg: float = Field(default=10, gt=0, allow_inf_nan=False)
+
+
+class AIQuestion(StrictInput):
+    question: str = Field(min_length=3, max_length=4000)
