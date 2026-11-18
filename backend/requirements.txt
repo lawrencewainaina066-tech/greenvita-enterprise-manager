@@ -7,5 +7,6 @@ pydantic-settings==2.8.1
 python-jose[cryptography]==3.4.0
 passlib[bcrypt]==1.7.4
 python-multipart==0.0.20
+openai>=1.68.0,<3.0.0
 pytest==8.3.5
 httpx==0.28.1
