@@ -64,9 +64,28 @@ Run the frontend build from `apps/web`:
 npm run build
 ```
 
+## GREENVITA AI configuration
+
+The AI assistant uses the official OpenAI Python SDK and the Responses API from the backend. It sends the user's question plus a limited read-only summary of recorded harvest totals, inventory levels and recent production batches. The model cannot call tools or change database records. The OpenAI key is held only by the backend and must never be placed in frontend code or committed to Git.
+
+1. Create an API key in the [OpenAI API platform](https://platform.openai.com/settings/organization/api-keys). API usage is billed separately from a ChatGPT subscription.
+2. In the repository root, copy the example environment file:
+   ```powershell
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+3. Replace the placeholder value for `OPENAI_API_KEY` with your key. Keep `AI_PROVIDER=openai` and `AI_MODEL=gpt-5.5`.
+4. Save the file and restart/rebuild the backend:
+   ```powershell
+   docker compose up --build -d
+   ```
+5. Open the GREENVITA AI page and send a test question.
+
+Never paste your API key into chat, screenshots, source code, GitHub commits, or the browser frontend. If a key is accidentally exposed, revoke it and create a new one. A successful integration still depends on the API project having an active billing setup, quota and access to the configured model.
+
 ## Current scope and limitations
 
-Working development workflows include biomass harvest recording, inventory item registration, production batch creation, laboratory result recording, dashboard totals, and the GV-001 experimental feedstock calculation. The AI screen now calls a server-side status endpoint, but no AI provider adapter or API key is configured by default.
+Working development workflows include biomass harvest recording, inventory item registration, production batch creation, laboratory result recording, dashboard totals, and the GV-001 experimental feedstock calculation. The AI screen connects to a server-side OpenAI Responses API adapter when configured; the API key is never sent to the browser. The model receives a limited read-only enterprise snapshot and cannot mutate operational records.
 
 Sales & Distribution, Finance, Reports, Administration and Research & Crop Trials are roadmap placeholders, not completed workflows. Authentication, role-based permissions, tamper-resistant audit controls, inventory lot traceability, backups, monitoring and a security review are not yet implemented. Alembic now runs a baseline schema migration automatically at API container startup; future schema changes must be added as explicit migration revisions. The API intentionally refuses to start with `ENVIRONMENT=production` until these controls are completed.
 
