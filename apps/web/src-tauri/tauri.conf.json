@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "GREENVITA Enterprise Manager",
+  "version": "0.1.0",
+  "identifier": "ke.greenvita.enterprise-manager",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{"title":"GREENVITA Enterprise Manager","width":1440,"height":900,"minWidth":960,"minHeight":650}],
+    "security": {"csp":"default-src 'self' ipc: http://ipc.localhost http://localhost:8000; connect-src ipc: http://ipc.localhost http://localhost:8000 http://127.0.0.1:8000; img-src 'self' asset: data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com"}
+  },
+  "bundle": {"active":true,"targets":["msi","nsis"],"icon":[]}
+}
