@@ -75,3 +75,24 @@ Sales & Distribution, Finance, Reports, Administration and Research & Crop Trial
 GV-001, SOILREVIVE, BIOGROW GRANULES and VIGORMAX are experimental or pilot concepts. Calculated biomass quantities do not establish nutrient grade, efficacy, safety, shelf life or regulatory compliance. Use accredited laboratory testing, controlled field trials and the applicable Kenyan regulatory review before product claims or commercial release.
 
 This software is an operational development starter, not a validated manufacturing control system or certified ERP.
+
+
+## Backend workflow API
+
+The development API includes:
+- `GET /api/v1/health` — checks API and database connectivity.
+- Biomass harvest creation and listing, with dry-matter percentage calculated from measured weights.
+- Inventory item registration, opening-balance recording, receipts, issues, absolute stock adjustments, and movement history.
+- Production batch creation and status history.
+- Controlled batch progression: planned → in production → awaiting QC → released/rejected. A laboratory result must exist before release consideration; this is not an automated quality pass.
+- Laboratory result recording and retrieval by batch.
+- GV-001 experimental biomass calculation and an AI provider status boundary.
+
+Inventory movement examples:
+- `POST /api/v1/inventory/{item_id}/movements` with `movement_type=receipt` or `issue` and a positive quantity.
+- `movement_type=adjustment` sets the counted on-hand balance to the supplied quantity.
+- An issue that would make stock negative is rejected.
+
+Batch status changes use `PATCH /api/v1/batches/{batch_code}/status`. Every transition is recorded in batch history. These endpoints are currently development-only and are not protected by user authentication; do not expose this API publicly or use it for real commercial stock control yet.
+
+Backend tests cover request validation, inventory balances, batch transitions, laboratory-result linkage and database health.
