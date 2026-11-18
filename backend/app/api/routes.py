@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_db
 from app.models.entities import (
@@ -118,6 +119,9 @@ def create_inventory(payload: InventoryCreate, db: Session = Depends(get_db)):
                 reference="OPENING",
             ))
         db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Inventory item already exists or violates a data constraint") from exc
     except Exception:
         db.rollback()
         raise
@@ -221,6 +225,9 @@ def create_batch(payload: BatchCreate, db: Session = Depends(get_db)):
             new_status="planned", reason="Batch created",
         ))
         db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Batch code already exists or violates a data constraint") from exc
     except Exception:
         db.rollback()
         raise
