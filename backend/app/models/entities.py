@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -19,6 +19,10 @@ class User(Base):
 
 class BiomassHarvest(Base):
     __tablename__ = "biomass_harvests"
+    __table_args__ = (
+        CheckConstraint("fresh_kg > 0", name="ck_harvest_fresh_positive"),
+        CheckConstraint("dry_kg > 0 AND dry_kg <= fresh_kg", name="ck_harvest_dry_valid"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     species: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -31,6 +35,10 @@ class BiomassHarvest(Base):
 
 class InventoryItem(Base):
     __tablename__ = "inventory_items"
+    __table_args__ = (
+        CheckConstraint("quantity >= 0", name="ck_inventory_quantity_nonnegative"),
+        CheckConstraint("reorder_level >= 0", name="ck_inventory_reorder_nonnegative"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     name: Mapped[str] = mapped_column(String(160), unique=True, index=True, nullable=False)
@@ -60,6 +68,7 @@ class InventoryMovement(Base):
 
 class ProductionBatch(Base):
     __tablename__ = "production_batches"
+    __table_args__ = (CheckConstraint("target_quantity > 0", name="ck_batch_target_positive"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     batch_code: Mapped[str] = mapped_column(String(80), unique=True, index=True, nullable=False)
