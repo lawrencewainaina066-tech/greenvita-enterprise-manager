@@ -66,22 +66,23 @@ npm run build
 
 ## GREENVITA AI configuration
 
-The AI assistant uses the official OpenAI Python SDK and the Responses API from the backend. It sends the user's question plus a limited read-only summary of recorded harvest totals, inventory levels and recent production batches. The model cannot call tools or change database records. The OpenAI key is held only by the backend and must never be placed in frontend code or committed to Git.
+GREENVITA supports a local Ollama provider and an optional OpenAI provider. The model receives the user's question plus a limited read-only summary of recorded harvest totals, inventory levels and recent production batches. It cannot call tools or change database records.
 
-1. Create an API key in the [OpenAI API platform](https://platform.openai.com/settings/organization/api-keys). API usage is billed separately from a ChatGPT subscription.
-2. In the repository root, copy the example environment file:
+### Local Ollama (recommended for no API subscription)
+1. Install Ollama for Windows and download a model, for example `ollama run qwen2.5:3b`.
+2. In Windows PowerShell, allow Ollama to accept connections from Docker Desktop:
    ```powershell
-   Copy-Item .env.example .env
-   notepad .env
+   [Environment]::SetEnvironmentVariable("OLLAMA_HOST", "0.0.0.0:11434", "User")
    ```
-3. Replace the placeholder value for `OPENAI_API_KEY` with your key. Keep `AI_PROVIDER=openai` and `AI_MODEL=gpt-5.5`.
-4. Save the file and restart/rebuild the backend:
-   ```powershell
-   docker compose up --build -d
-   ```
-5. Open the GREENVITA AI page and send a test question.
+   Quit Ollama from the system tray and reopen it. Allow Windows Firewall access only on a private network. Do not expose port 11434 to the public internet.
+3. In the repository root, open `.env` and set `AI_PROVIDER=ollama`, `OLLAMA_BASE_URL=http://host.docker.internal:11434`, and `OLLAMA_MODEL=qwen2.5:3b`. Leave `OPENAI_API_KEY` blank.
+4. Restart the API with `docker compose up -d --force-recreate api`.
+5. Test the assistant from the GREENVITA web app or the `/api/v1/ai/ask` endpoint.
 
-Never paste your API key into chat, screenshots, source code, GitHub commits, or the browser frontend. If a key is accidentally exposed, revoke it and create a new one. A successful integration still depends on the API project having an active billing setup, quota and access to the configured model.
+Docker uses `host.docker.internal` to reach Ollama running on the Windows host. If the API cannot connect, confirm Ollama was restarted after setting `OLLAMA_HOST`.
+
+### Optional OpenAI API
+Set `AI_PROVIDER=openai`, add a valid `OPENAI_API_KEY`, and set `AI_MODEL`. API usage is billed separately from a ChatGPT subscription. Never paste an API key into chat, screenshots, source code, GitHub commits, or the browser frontend. If a key is exposed, revoke it and create a new one.
 
 ## Current scope and limitations
 
