@@ -378,5 +378,53 @@ def calculate_formulation(payload: FormulationCalculate):
 
 
 @router.post("/ai/ask")
-async def ask_ai(payload: AIQuestion):
-    return await answer_question(payload.question)
+async def ask_ai(payload: AIQuestion, db: Session = Depends(get_db)):
+    """Answer a question using a limited, read-only snapshot of enterprise records."""
+    harvest_count = db.scalar(select(func.count()).select_from(BiomassHarvest)) or 0
+    fresh_total = db.scalar(
+        select(func.coalesce(func.sum(BiomassHarvest.fresh_kg), 0))
+    ) or 0
+    dry_total = db.scalar(
+        select(func.coalesce(func.sum(BiomassHarvest.dry_kg), 0))
+    ) or 0
+
+    inventory_rows = db.scalars(
+        select(InventoryItem).order_by(InventoryItem.name).limit(50)
+    ).all()
+    batch_rows = db.scalars(
+        select(ProductionBatch)
+        .order_by(ProductionBatch.created_at.desc())
+        .limit(20)
+    ).all()
+
+    context_lines = [
+        "Enterprise snapshot (read-only; values reflect records currently in the database):",
+        f"Harvest records: {harvest_count}",
+        f"Total recorded fresh biomass: {float(fresh_total):.2f} kg",
+        f"Total recorded dry biomass: {float(dry_total):.2f} kg",
+        "Inventory (up to 50 items):",
+    ]
+    if inventory_rows:
+        for item in inventory_rows:
+            stock_flag = "LOW STOCK" if item.quantity <= item.reorder_level else "in stock"
+            context_lines.append(
+                f"- {item.name}: {item.quantity} {item.unit}; "
+                f"reorder level {item.reorder_level} {item.unit}; {stock_flag}"
+            )
+    else:
+        context_lines.append("- No inventory items recorded.")
+
+    context_lines.append("Recent production batches (up to 20):")
+    if batch_rows:
+        for batch in batch_rows:
+            context_lines.append(
+                f"- {batch.batch_code}: {batch.product_name}; "
+                f"target {batch.target_quantity} {batch.unit}; status {batch.status}"
+            )
+    else:
+        context_lines.append("- No production batches recorded.")
+
+    return await answer_question(
+        payload.question,
+        permitted_context="\\n".join(context_lines),
+    )
