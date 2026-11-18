@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: greenvita
       POSTGRES_PASSWORD: greenvita_dev_password
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - greenvita_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,15 +17,22 @@ services:
       retries: 10
   api:
     build: ./backend
+    restart: unless-stopped
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://greenvita:greenvita_dev_password@db:5432/greenvita
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
     volumes:
       - ./backend:/app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 volumes:
   greenvita_pgdata:
