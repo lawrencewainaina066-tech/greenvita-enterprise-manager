@@ -54,3 +54,21 @@ class FormulationCalculate(StrictInput):
 
 class AIQuestion(StrictInput):
     question: str = Field(min_length=3, max_length=4000)
+
+
+class InventoryMovementCreate(StrictInput):
+    movement_type: str = Field(pattern="^(receipt|issue|adjustment)$")
+    quantity: float = Field(ge=0, allow_inf_nan=False)
+    reason: str = Field(min_length=3, max_length=240)
+    reference: str = Field(default="", max_length=100)
+
+    @model_validator(mode="after")
+    def validate_quantity(self):
+        if self.movement_type in {"receipt", "issue"} and self.quantity <= 0:
+            raise ValueError("Receipts and issues must have a quantity greater than zero")
+        return self
+
+
+class BatchStatusUpdate(StrictInput):
+    status: str = Field(pattern="^(in_production|awaiting_qc|released|rejected)$")
+    reason: str = Field(min_length=3, max_length=500)
