@@ -159,3 +159,47 @@ def test_invalid_batch_status_transition_is_rejected(client):
         json={"status": "released", "reason": "Skip all steps"},
     )
     assert response.status_code == 409
+
+
+def test_ai_endpoint_receives_read_only_enterprise_snapshot(client, monkeypatch):
+    from app.api import routes as api_routes
+
+    client.post(
+        "/api/v1/biomass/harvests",
+        json={"species": "Tithonia diversifolia", "fresh_kg": 20, "dry_kg": 4},
+    )
+    client.post(
+        "/api/v1/inventory",
+        json={"name": "Compost", "quantity": 8, "unit": "kg", "reorder_level": 10},
+    )
+    client.post(
+        "/api/v1/batches",
+        json={
+            "batch_code": "GV-AI-001",
+            "product_code": "GV-NPK",
+            "product_name": "GREENVITA NPK",
+            "target_quantity": 50,
+            "unit": "L",
+        },
+    )
+
+    captured = {}
+
+    async def fake_answer_question(question, permitted_context=""):
+        captured["question"] = question
+        captured["context"] = permitted_context
+        return {"status": "ok", "answer": "Test response"}
+
+    monkeypatch.setattr(api_routes, "answer_question", fake_answer_question)
+    response = client.post(
+        "/api/v1/ai/ask",
+        json={"question": "Summarise my current operations"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["answer"] == "Test response"
+    assert captured["question"] == "Summarise my current operations"
+    assert "Total recorded fresh biomass: 20.00 kg" in captured["context"]
+    assert "Compost: 8.0 kg" in captured["context"]
+    assert "LOW STOCK" in captured["context"]
+    assert "GV-AI-001" in captured["context"]
