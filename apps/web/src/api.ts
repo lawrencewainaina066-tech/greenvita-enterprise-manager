@@ -1,4 +1,8 @@
-const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/$/, '');
+const DEVELOPMENT_API_BASE = 'http://localhost:8000/api/v1';
+const API_BASE = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV ? DEVELOPMENT_API_BASE : '')
+).trim().replace(/\/$/, '');
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!API_BASE) {
@@ -12,7 +16,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
     });
   } catch {
-    throw new Error('Cannot reach the GREENVITA API. Check the hosted API service and its CORS configuration.');
+    throw new Error('Cannot reach the GREENVITA API. Start the local backend or check the hosted API service and its CORS configuration.');
   }
 
   const raw = await response.text();
