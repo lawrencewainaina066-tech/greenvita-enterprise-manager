@@ -1,14 +1,77 @@
 # GREENVITA Enterprise Manager
 
-A full-stack starter for an organic fertilizer enterprise management platform.
+GREENVITA Enterprise Manager is a development-stage operations system for a small organic-inputs research and manufacturing pilot. It includes a React + TypeScript web interface, FastAPI API, PostgreSQL database, experimental GV-001 biomass calculation, and an early Tauri desktop shell.
 
-Includes a React + TypeScript web interface, FastAPI backend, PostgreSQL development setup, Tauri desktop shell, experimental formulation calculator, and architecture notes.
+## Windows setup
 
-## Quick start
-1. Copy `.env.example` to `.env`.
-2. Run `docker compose up --build -d` from the repository root.
-3. In `apps/web`, run `npm install` then `npm run dev`.
-4. Open `http://localhost:5173`; API docs are at `http://localhost:8000/docs`.
+Requirements:
+- Git for Windows
+- Node.js (LTS) and npm
+- Docker Desktop with the Linux container engine running
+- PowerShell
 
-## Important
-This is a development starter, not a production-certified ERP. Authentication, access control, migrations, audit logging, traceability, security hardening, and operational testing remain to be completed. All fertilizer formulations are experimental and require laboratory testing, field validation, and regulatory review before commercial claims or release.
+From the repository root in PowerShell:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\scripts\setup-windows.ps1
+```
+
+When setup completes, start the web interface:
+
+```powershell
+.\scripts\run-windows.ps1
+```
+
+Open:
+- Web application: http://localhost:5173
+- API documentation: http://localhost:8000/docs
+- API health check: http://localhost:8000/api/v1/health
+
+If PowerShell cannot find Node or npm in the current session, run:
+
+```powershell
+$env:Path += ";C:\Program Files\nodejs"
+```
+
+To stop the backend containers:
+
+```powershell
+docker compose down
+```
+
+To stop containers and delete the local PostgreSQL data volume (this permanently deletes local records):
+
+```powershell
+docker compose down -v
+```
+
+## Automated checks
+
+GitHub Actions runs:
+- Frontend TypeScript check and production build
+- Backend request-validation tests
+
+Run backend tests locally from the repository root:
+
+```powershell
+docker compose exec api pytest -q
+```
+
+Run the frontend build from `apps/web`:
+
+```powershell
+npm run build
+```
+
+## Current scope and limitations
+
+Working development workflows include biomass harvest recording, inventory item registration, production batch creation, laboratory result recording, dashboard totals, and the GV-001 experimental feedstock calculation. The AI screen now calls a server-side status endpoint, but no AI provider adapter or API key is configured by default.
+
+Sales & Distribution, Finance, Reports, Administration and Research & Crop Trials are roadmap placeholders, not completed workflows. Authentication, role-based permissions, database migrations, immutable audit records, inventory movement/lot traceability, backups, monitoring and a security review are not yet implemented. The API intentionally refuses to start with `ENVIRONMENT=production` until these controls are completed.
+
+## Scientific and regulatory note
+
+GV-001, SOILREVIVE, BIOGROW GRANULES and VIGORMAX are experimental or pilot concepts. Calculated biomass quantities do not establish nutrient grade, efficacy, safety, shelf life or regulatory compliance. Use accredited laboratory testing, controlled field trials and the applicable Kenyan regulatory review before product claims or commercial release.
+
+This software is an operational development starter, not a validated manufacturing control system or certified ERP.
