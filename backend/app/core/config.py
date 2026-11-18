@@ -1,5 +1,6 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+
 class Settings(BaseSettings):
     app_name: str = "GREENVITA Enterprise Manager"
     environment: str = "development"
@@ -9,11 +10,13 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     ai_provider: str = "disabled"
-    ai_api_key: str = ""
+    openai_api_key: str = ""
+    ai_model: str = "gpt-5.5"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
     @property
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
 
 settings = Settings()
