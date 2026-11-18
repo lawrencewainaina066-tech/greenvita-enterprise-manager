@@ -1,6 +1,10 @@
-const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/$/, '');
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!API_BASE) {
+    throw new Error('Public API is not configured yet. GREENVITA is currently running in demonstration mode; no records have been sent or saved.');
+  }
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path.startsWith('/') ? path : `/${path}`}`, {
@@ -8,7 +12,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
     });
   } catch {
-    throw new Error('Cannot reach the GREENVITA API. Check that Docker Desktop and the API service are running.');
+    throw new Error('Cannot reach the GREENVITA API. Check the hosted API service and its CORS configuration.');
   }
 
   const raw = await response.text();
