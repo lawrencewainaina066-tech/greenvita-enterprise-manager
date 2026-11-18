@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     ai_provider: str = "disabled"
     openai_api_key: str = ""
     ai_model: str = "gpt-5.5"
+    ollama_base_url: str = "http://host.docker.internal:11434"
+    ollama_model: str = "qwen2.5:3b"
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
     @property
