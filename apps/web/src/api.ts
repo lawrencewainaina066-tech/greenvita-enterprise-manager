@@ -1,12 +1,36 @@
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
-export async function apiGet<T>(path: string): Promise<T> {
-  const response = await fetch(`${API}${path}`);
-  if (!response.ok) throw new Error(`API error ${response.status}`);
-  return response.json();
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '');
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path.startsWith('/') ? path : `/${path}`}`, {
+      ...init,
+      headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
+    });
+  } catch {
+    throw new Error('Cannot reach the GREENVITA API. Check that Docker Desktop and the API service are running.');
+  }
+
+  const raw = await response.text();
+  let data: any = null;
+  if (raw) {
+    try { data = JSON.parse(raw); }
+    catch { data = { detail: raw.slice(0, 300) }; }
+  }
+  if (!response.ok) {
+    const detail = data?.detail;
+    const message = Array.isArray(detail)
+      ? detail.map((item: any) => item.msg || JSON.stringify(item)).join('; ')
+      : typeof detail === 'string' ? detail : `API request failed (${response.status}).`;
+    throw new Error(message);
+  }
+  return data as T;
 }
-export async function apiPost<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || `API error ${response.status}`);
-  return data;
+
+export function apiGet<T>(path: string): Promise<T> {
+  return request<T>(path, { method: 'GET' });
+}
+
+export function apiPost<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, { method: 'POST', body: JSON.stringify(body) });
 }
