@@ -2,8 +2,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.core.database import Base, engine
-from app.models import entities  # noqa: F401
 from app.api.routes import router
 
 
@@ -12,8 +10,6 @@ if settings.environment.lower() == "production":
         "Production mode is intentionally blocked until migrations, authentication/RBAC, "
         "audit controls, deployment secrets and a security review are completed."
     )
-
-Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title=settings.app_name,
