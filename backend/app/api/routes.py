@@ -3,10 +3,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.models.entities import BiomassHarvest, InventoryItem, ProductionBatch, LabResult
+from app.models.entities import (
+    BatchStatusEvent, BiomassHarvest, InventoryItem, InventoryMovement,
+    ProductionBatch, LabResult,
+)
 from app.schemas.core import (
-    AIQuestion, BatchCreate, FormulationCalculate, HarvestCreate,
-    InventoryCreate, LabResultCreate,
+    AIQuestion, BatchCreate, BatchStatusUpdate, FormulationCalculate,
+    HarvestCreate, InventoryCreate, InventoryMovementCreate, LabResultCreate,
 )
 from app.services.ai import answer_question
 
@@ -14,8 +17,12 @@ router = APIRouter()
 
 
 @router.get("/health")
-def health():
-    return {"status": "ok", "service": "greenvita-api"}
+def health(db: Session = Depends(get_db)):
+    try:
+        db.execute(select(1))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {"status": "ok", "service": "greenvita-api", "database": "connected"}
 
 
 @router.get("/dashboard")
@@ -23,6 +30,11 @@ def dashboard(db: Session = Depends(get_db)):
     harvests = db.scalar(select(func.count()).select_from(BiomassHarvest)) or 0
     fresh = db.scalar(select(func.coalesce(func.sum(BiomassHarvest.fresh_kg), 0))) or 0
     inventory = db.scalar(select(func.count()).select_from(InventoryItem)) or 0
+    low_stock = db.scalar(
+        select(func.count()).select_from(InventoryItem).where(
+            InventoryItem.quantity <= InventoryItem.reorder_level
+        )
+    ) or 0
     batches = db.scalar(select(func.count()).select_from(ProductionBatch)) or 0
     pending = db.scalar(
         select(func.count()).select_from(ProductionBatch).where(
@@ -33,6 +45,7 @@ def dashboard(db: Session = Depends(get_db)):
         "harvest_records": harvests,
         "fresh_biomass_kg": round(float(fresh), 2),
         "inventory_items": inventory,
+        "low_stock_items": low_stock,
         "production_batches": batches,
         "batches_in_progress": pending,
         "currency": "KES",
@@ -59,11 +72,15 @@ def list_harvests(db: Session = Depends(get_db)):
 def create_harvest(payload: HarvestCreate, db: Session = Depends(get_db)):
     row = BiomassHarvest(**payload.model_dump())
     db.add(row)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(row)
     return {
-        "id": row.id, "species": row.species, "fresh_kg": row.fresh_kg,
-        "dry_kg": row.dry_kg,
+        "id": row.id, "species": row.species, "plot_code": row.plot_code,
+        "fresh_kg": row.fresh_kg, "dry_kg": row.dry_kg,
         "dm_percent": round(row.dry_kg / row.fresh_kg * 100, 2),
     }
 
@@ -90,12 +107,87 @@ def create_inventory(payload: InventoryCreate, db: Session = Depends(get_db)):
     row = InventoryItem(**payload.model_dump())
     db.add(row)
     try:
+        db.flush()
+        if row.quantity > 0:
+            db.add(InventoryMovement(
+                inventory_item_id=row.id,
+                movement_type="receipt",
+                quantity_delta=row.quantity,
+                balance_after=row.quantity,
+                reason="Opening balance",
+                reference="OPENING",
+            ))
         db.commit()
     except Exception:
         db.rollback()
         raise
     db.refresh(row)
     return {"id": row.id, "name": row.name, "quantity": row.quantity, "unit": row.unit}
+
+
+@router.get("/inventory/{item_id}/movements")
+def list_inventory_movements(item_id: int, db: Session = Depends(get_db)):
+    item = db.get(InventoryItem, item_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Inventory item not found")
+    rows = db.scalars(
+        select(InventoryMovement)
+        .where(InventoryMovement.inventory_item_id == item_id)
+        .order_by(InventoryMovement.created_at.desc())
+        .limit(200)
+    ).all()
+    return [
+        {
+            "id": r.id, "movement_type": r.movement_type,
+            "quantity_delta": r.quantity_delta, "balance_after": r.balance_after,
+            "reason": r.reason, "reference": r.reference, "created_at": r.created_at,
+        }
+        for r in rows
+    ]
+
+
+@router.post("/inventory/{item_id}/movements", status_code=201)
+def create_inventory_movement(
+    item_id: int, payload: InventoryMovementCreate, db: Session = Depends(get_db)
+):
+    item = db.scalar(
+        select(InventoryItem).where(InventoryItem.id == item_id).with_for_update()
+    )
+    if not item:
+        raise HTTPException(status_code=404, detail="Inventory item not found")
+
+    old_balance = float(item.quantity)
+    if payload.movement_type == "receipt":
+        new_balance = old_balance + payload.quantity
+    elif payload.movement_type == "issue":
+        if payload.quantity > old_balance:
+            raise HTTPException(status_code=409, detail="Insufficient stock for this issue")
+        new_balance = old_balance - payload.quantity
+    else:
+        new_balance = payload.quantity
+
+    delta = new_balance - old_balance
+    item.quantity = new_balance
+    movement = InventoryMovement(
+        inventory_item_id=item.id,
+        movement_type=payload.movement_type,
+        quantity_delta=delta,
+        balance_after=new_balance,
+        reason=payload.reason,
+        reference=payload.reference,
+    )
+    db.add(movement)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(movement)
+    return {
+        "id": movement.id, "item_id": item.id, "movement_type": movement.movement_type,
+        "quantity_delta": movement.quantity_delta, "balance_after": movement.balance_after,
+        "unit": item.unit,
+    }
 
 
 @router.get("/batches")
@@ -123,12 +215,84 @@ def create_batch(payload: BatchCreate, db: Session = Depends(get_db)):
     row = ProductionBatch(**payload.model_dump())
     db.add(row)
     try:
+        db.flush()
+        db.add(BatchStatusEvent(
+            batch_id=row.id, previous_status="none",
+            new_status="planned", reason="Batch created",
+        ))
         db.commit()
     except Exception:
         db.rollback()
         raise
     db.refresh(row)
     return {"id": row.id, "batch_code": row.batch_code, "status": row.status}
+
+
+@router.patch("/batches/{batch_code}/status")
+def update_batch_status(
+    batch_code: str, payload: BatchStatusUpdate, db: Session = Depends(get_db)
+):
+    batch = db.scalar(
+        select(ProductionBatch)
+        .where(ProductionBatch.batch_code == batch_code)
+        .with_for_update()
+    )
+    if not batch:
+        raise HTTPException(status_code=404, detail="Production batch not found")
+
+    allowed = {
+        "planned": {"in_production"},
+        "in_production": {"awaiting_qc"},
+        "awaiting_qc": {"released", "rejected", "in_production"},
+        "rejected": {"in_production"},
+        "released": set(),
+    }
+    if payload.status not in allowed.get(batch.status, set()):
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot change batch status from {batch.status} to {payload.status}",
+        )
+    if payload.status == "released":
+        result_count = db.scalar(
+            select(func.count()).select_from(LabResult)
+            .where(LabResult.batch_code == batch_code)
+        ) or 0
+        if result_count == 0:
+            raise HTTPException(
+                status_code=409,
+                detail="At least one laboratory result must be recorded before release consideration",
+            )
+
+    previous = batch.status
+    batch.status = payload.status
+    db.add(BatchStatusEvent(
+        batch_id=batch.id, previous_status=previous,
+        new_status=payload.status, reason=payload.reason,
+    ))
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"batch_code": batch_code, "previous_status": previous, "status": batch.status}
+
+
+@router.get("/batches/{batch_code}/history")
+def get_batch_history(batch_code: str, db: Session = Depends(get_db)):
+    batch = db.scalar(select(ProductionBatch).where(ProductionBatch.batch_code == batch_code))
+    if not batch:
+        raise HTTPException(status_code=404, detail="Production batch not found")
+    rows = db.scalars(
+        select(BatchStatusEvent).where(BatchStatusEvent.batch_id == batch.id)
+        .order_by(BatchStatusEvent.created_at.asc())
+    ).all()
+    return [
+        {
+            "previous_status": r.previous_status, "new_status": r.new_status,
+            "reason": r.reason, "created_at": r.created_at,
+        }
+        for r in rows
+    ]
 
 
 @router.post("/quality/results", status_code=201)
@@ -138,9 +302,15 @@ def create_lab_result(payload: LabResultCreate, db: Session = Depends(get_db)):
     )
     if not batch:
         raise HTTPException(status_code=404, detail="Production batch not found")
+    if batch.status in {"released", "rejected"}:
+        raise HTTPException(status_code=409, detail="Cannot add results to a closed batch")
     row = LabResult(**payload.model_dump())
     db.add(row)
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     db.refresh(row)
     return {
         "id": row.id, "batch_code": row.batch_code, "parameter": row.parameter,
@@ -150,13 +320,16 @@ def create_lab_result(payload: LabResultCreate, db: Session = Depends(get_db)):
 
 @router.get("/quality/results/{batch_code}")
 def get_lab_results(batch_code: str, db: Session = Depends(get_db)):
+    batch = db.scalar(select(ProductionBatch).where(ProductionBatch.batch_code == batch_code))
+    if not batch:
+        raise HTTPException(status_code=404, detail="Production batch not found")
     rows = db.scalars(
         select(LabResult).where(LabResult.batch_code == batch_code)
         .order_by(LabResult.created_at.desc())
     ).all()
     return [
         {
-            "parameter": r.parameter, "result_value": r.result_value,
+            "id": r.id, "parameter": r.parameter, "result_value": r.result_value,
             "unit": r.unit, "method": r.method, "laboratory": r.laboratory,
             "created_at": r.created_at,
         }
