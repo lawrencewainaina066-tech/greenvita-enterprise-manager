@@ -1,6 +1,6 @@
 from datetime import datetime
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 
@@ -39,6 +39,23 @@ class InventoryItem(Base):
     unit: Mapped[str] = mapped_column(String(30), default="kg", nullable=False)
     reorder_level: Mapped[float] = mapped_column(Float, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    movements: Mapped[list["InventoryMovement"]] = relationship(
+        back_populates="item", order_by="InventoryMovement.created_at.desc()"
+    )
+
+
+class InventoryMovement(Base):
+    __tablename__ = "inventory_movements"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    inventory_item_id: Mapped[int] = mapped_column(ForeignKey("inventory_items.id"), index=True, nullable=False)
+    movement_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    quantity_delta: Mapped[float] = mapped_column(Float, nullable=False)
+    balance_after: Mapped[float] = mapped_column(Float, nullable=False)
+    reason: Mapped[str] = mapped_column(String(240), nullable=False)
+    reference: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    item: Mapped["InventoryItem"] = relationship(back_populates="movements")
 
 
 class ProductionBatch(Base):
@@ -52,16 +69,31 @@ class ProductionBatch(Base):
     unit: Mapped[str] = mapped_column(String(30), default="L", nullable=False)
     status: Mapped[str] = mapped_column(String(40), default="planned", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    status_events: Mapped[list["BatchStatusEvent"]] = relationship(
+        back_populates="batch", order_by="BatchStatusEvent.created_at.desc()"
+    )
+
+
+class BatchStatusEvent(Base):
+    __tablename__ = "batch_status_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("production_batches.id"), index=True, nullable=False)
+    previous_status: Mapped[str] = mapped_column(String(40), nullable=False)
+    new_status: Mapped[str] = mapped_column(String(40), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    batch: Mapped["ProductionBatch"] = relationship(back_populates="status_events")
 
 
 class LabResult(Base):
     __tablename__ = "lab_results"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    batch_code: Mapped[str] = mapped_column(String(80), index=True, nullable=False)
+    batch_code: Mapped[str] = mapped_column(ForeignKey("production_batches.batch_code"), index=True, nullable=False)
     parameter: Mapped[str] = mapped_column(String(120), nullable=False)
     result_value: Mapped[float] = mapped_column(Float, nullable=False)
     unit: Mapped[str] = mapped_column(String(40), nullable=False)
     method: Mapped[str] = mapped_column(String(160), default="", nullable=False)
     laboratory: Mapped[str] = mapped_column(String(160), default="", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
