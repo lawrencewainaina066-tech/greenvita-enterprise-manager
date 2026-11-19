@@ -75,9 +75,9 @@ def list_harvests(db: Session = Depends(get_db)):
 def create_harvest(payload: HarvestCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     row = BiomassHarvest(**payload.model_dump())
     db.add(row)
-    db.flush()
-    db.add(AuditLog(actor_user_id=actor.id, action="harvest_created", entity_type="biomass_harvest", entity_id=str(row.id), details=f"Recorded {row.fresh_kg} kg fresh biomass from {row.species}"))
     try:
+        db.flush()
+        db.add(AuditLog(actor_user_id=actor.id, action="harvest_created", entity_type="biomass_harvest", entity_id=str(row.id), details=f"Recorded {row.fresh_kg} kg fresh biomass from {row.species}"))
         db.commit()
     except Exception:
         db.rollback()
@@ -186,9 +186,9 @@ def create_inventory_movement(
         reference=payload.reference,
     )
     db.add(movement)
-    db.flush()
-    db.add(AuditLog(actor_user_id=actor.id, action="inventory_movement_created", entity_type="inventory_item", entity_id=str(item.id), details=f"{payload.movement_type}: {delta} {item.unit}; balance {new_balance}"))
     try:
+        db.flush()
+        db.add(AuditLog(actor_user_id=actor.id, action="inventory_movement_created", entity_type="inventory_item", entity_id=str(item.id), details=f"{payload.movement_type}: {delta} {item.unit}; balance {new_balance}"))
         db.commit()
     except Exception:
         db.rollback()
@@ -322,9 +322,9 @@ def create_lab_result(payload: LabResultCreate, db: Session = Depends(get_db), a
         raise HTTPException(status_code=409, detail="Cannot add results to a closed batch")
     row = LabResult(**payload.model_dump())
     db.add(row)
-    db.flush()
-    db.add(AuditLog(actor_user_id=actor.id, action="lab_result_created", entity_type="lab_result", entity_id=str(row.id), details=f"Recorded {row.parameter} result for batch {row.batch_code}"))
     try:
+        db.flush()
+        db.add(AuditLog(actor_user_id=actor.id, action="lab_result_created", entity_type="lab_result", entity_id=str(row.id), details=f"Recorded {row.parameter} result for batch {row.batch_code}"))
         db.commit()
     except Exception:
         db.rollback()
