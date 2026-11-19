@@ -7,7 +7,7 @@ from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.entities import (
     BatchStatusEvent, BiomassHarvest, InventoryItem, InventoryMovement,
-    ProductionBatch, LabResult,
+    ProductionBatch, LabResult, AuditLog, User,
 )
 from app.schemas.core import (
     AIQuestion, BatchCreate, BatchStatusUpdate, FormulationCalculate,
@@ -72,9 +72,11 @@ def list_harvests(db: Session = Depends(get_db)):
 
 
 @router.post("/biomass/harvests", status_code=201)
-def create_harvest(payload: HarvestCreate, db: Session = Depends(get_db)):
+def create_harvest(payload: HarvestCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     row = BiomassHarvest(**payload.model_dump())
     db.add(row)
+    db.flush()
+    db.add(AuditLog(actor_user_id=actor.id, action="harvest_created", entity_type="biomass_harvest", entity_id=str(row.id), details=f"Recorded {row.fresh_kg} kg fresh biomass from {row.species}"))
     try:
         db.commit()
     except Exception:
@@ -103,7 +105,7 @@ def list_inventory(db: Session = Depends(get_db)):
 
 
 @router.post("/inventory", status_code=201)
-def create_inventory(payload: InventoryCreate, db: Session = Depends(get_db)):
+def create_inventory(payload: InventoryCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     existing = db.scalar(select(InventoryItem).where(InventoryItem.name == payload.name))
     if existing:
         raise HTTPException(status_code=409, detail="An inventory item with this name already exists")
@@ -120,6 +122,7 @@ def create_inventory(payload: InventoryCreate, db: Session = Depends(get_db)):
                 reason="Opening balance",
                 reference="OPENING",
             ))
+        db.add(AuditLog(actor_user_id=actor.id, action="inventory_item_created", entity_type="inventory_item", entity_id=str(row.id), details=f"Created inventory item {row.name}"))
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -154,7 +157,7 @@ def list_inventory_movements(item_id: int, db: Session = Depends(get_db)):
 
 @router.post("/inventory/{item_id}/movements", status_code=201)
 def create_inventory_movement(
-    item_id: int, payload: InventoryMovementCreate, db: Session = Depends(get_db)
+    item_id: int, payload: InventoryMovementCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)
 ):
     item = db.scalar(
         select(InventoryItem).where(InventoryItem.id == item_id).with_for_update()
@@ -183,6 +186,8 @@ def create_inventory_movement(
         reference=payload.reference,
     )
     db.add(movement)
+    db.flush()
+    db.add(AuditLog(actor_user_id=actor.id, action="inventory_movement_created", entity_type="inventory_item", entity_id=str(item.id), details=f"{payload.movement_type}: {delta} {item.unit}; balance {new_balance}"))
     try:
         db.commit()
     except Exception:
@@ -212,7 +217,7 @@ def list_batches(db: Session = Depends(get_db)):
 
 
 @router.post("/batches", status_code=201)
-def create_batch(payload: BatchCreate, db: Session = Depends(get_db)):
+def create_batch(payload: BatchCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     existing = db.scalar(
         select(ProductionBatch).where(ProductionBatch.batch_code == payload.batch_code)
     )
@@ -226,6 +231,7 @@ def create_batch(payload: BatchCreate, db: Session = Depends(get_db)):
             batch_id=row.id, previous_status="none",
             new_status="planned", reason="Batch created",
         ))
+        db.add(AuditLog(actor_user_id=actor.id, action="production_batch_created", entity_type="production_batch", entity_id=row.batch_code, details=f"Created batch for {row.product_name}"))
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -239,7 +245,7 @@ def create_batch(payload: BatchCreate, db: Session = Depends(get_db)):
 
 @router.patch("/batches/{batch_code}/status")
 def update_batch_status(
-    batch_code: str, payload: BatchStatusUpdate, db: Session = Depends(get_db)
+    batch_code: str, payload: BatchStatusUpdate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)
 ):
     batch = db.scalar(
         select(ProductionBatch)
@@ -278,6 +284,7 @@ def update_batch_status(
         batch_id=batch.id, previous_status=previous,
         new_status=payload.status, reason=payload.reason,
     ))
+    db.add(AuditLog(actor_user_id=actor.id, action="batch_status_changed", entity_type="production_batch", entity_id=batch_code, details=f"Status changed from {previous} to {payload.status}"))
     try:
         db.commit()
     except Exception:
@@ -305,7 +312,7 @@ def get_batch_history(batch_code: str, db: Session = Depends(get_db)):
 
 
 @router.post("/quality/results", status_code=201)
-def create_lab_result(payload: LabResultCreate, db: Session = Depends(get_db)):
+def create_lab_result(payload: LabResultCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
     batch = db.scalar(
         select(ProductionBatch).where(ProductionBatch.batch_code == payload.batch_code)
     )
@@ -315,6 +322,8 @@ def create_lab_result(payload: LabResultCreate, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Cannot add results to a closed batch")
     row = LabResult(**payload.model_dump())
     db.add(row)
+    db.flush()
+    db.add(AuditLog(actor_user_id=actor.id, action="lab_result_created", entity_type="lab_result", entity_id=str(row.id), details=f"Recorded {row.parameter} result for batch {row.batch_code}"))
     try:
         db.commit()
     except Exception:
