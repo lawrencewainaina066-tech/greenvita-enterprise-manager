@@ -1,4 +1,5 @@
 const DEVELOPMENT_API_BASE = 'http://localhost:8000/api/v1';
+const TOKEN_KEY = 'greenvita_access_token';
 const API_BASE = (
   import.meta.env.VITE_API_URL ||
   (import.meta.env.DEV ? DEVELOPMENT_API_BASE : '')
@@ -10,10 +11,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   let response: Response;
+  const token = sessionStorage.getItem(TOKEN_KEY);
   try {
     response = await fetch(`${API_BASE}${path.startsWith('/') ? path : `/${path}`}`, {
       ...init,
-      headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
+      headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init?.headers },
     });
   } catch {
     throw new Error('Cannot reach the GREENVITA API. Start the local backend or check the hosted API service and its CORS configuration.');
@@ -41,4 +43,28 @@ export function apiGet<T>(path: string): Promise<T> {
 
 export function apiPost<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
   return request<T>(path, { method: 'POST', body: JSON.stringify(body), signal });
+}
+
+
+export async function apiLogin(email: string, password: string): Promise<void> {
+  if (!API_BASE) throw new Error('The secure API has not been deployed yet.');
+  const body = new URLSearchParams({ username: email, password });
+  const response = await fetch(`${API_BASE}/auth/token`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) {
+    throw new Error(typeof data.detail === 'string' ? data.detail : 'Login failed. Check your email and password.');
+  }
+  sessionStorage.setItem(TOKEN_KEY, data.access_token);
+}
+
+export function apiLogout(): void {
+  sessionStorage.removeItem(TOKEN_KEY);
+}
+
+export function hasSession(): boolean {
+  return Boolean(sessionStorage.getItem(TOKEN_KEY));
 }
