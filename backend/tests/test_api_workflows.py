@@ -9,6 +9,8 @@ from app.api.auth import get_current_user
 from types import SimpleNamespace
 from app.main import app
 from app.models import entities  # noqa: F401
+from app.core.security import hash_password
+from app.models.entities import User
 
 
 @pytest.fixture()
@@ -20,6 +22,12 @@ def client():
     )
     TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
+    with TestingSession() as setup_db:
+        admin = User(email="test-admin@example.com", full_name="Test Admin", hashed_password=hash_password("Correct-Horse-Battery-42"), role="admin", is_active=True)
+        setup_db.add(admin)
+        setup_db.commit()
+        setup_db.refresh(admin)
+        admin_id = admin.id
 
     def override_get_db():
         db = TestingSession()
@@ -29,7 +37,7 @@ def client():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=1, email="test-admin@example.com", full_name="Test Admin", role="admin", is_active=True)
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=admin_id, email="test-admin@example.com", full_name="Test Admin", role="admin", is_active=True)
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
@@ -216,29 +224,6 @@ def test_operational_routes_require_authentication():
 
 
 def test_login_and_current_user(client):
-    from app.core.security import hash_password
-    from app.models.entities import User
-    from app.api.auth import get_db as auth_get_db
-
-    # The test fixture uses the same database override as the API.
-    db_gen = app.dependency_overrides[get_db]()
-    db = next(db_gen)
-    user = User(
-        email="test-admin@example.com",
-        full_name="Test Admin",
-        hashed_password=hash_password("Correct-Horse-Battery-42"),
-        role="admin",
-        is_active=True,
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-    db.close()
-    try:
-        next(db_gen)
-    except StopIteration:
-        pass
-
     login = client.post(
         "/api/v1/auth/token",
         data={"username": "test-admin@example.com", "password": "Correct-Horse-Battery-42"},
