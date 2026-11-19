@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./greenvita_dev.db"
     jwt_secret_key: str = "development-only-change-this-secret"
     access_token_expire_minutes: int = 60
+    bootstrap_admin_token: str = ""
+    bootstrap_admin_email: str = "lawrencewainaina066@gmail.com"
+    bootstrap_admin_name: str = "Lawrence Wainaina"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     ai_provider: str = "disabled"
     openai_api_key: str = ""
