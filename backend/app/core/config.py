@@ -21,7 +21,22 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> list[str]:
-        return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+        return [item.strip().rstrip("/") for item in self.cors_origins.split(",") if item.strip()]
+
+    def production_security_issues(self) -> list[str]:
+        issues = []
+        if len(self.jwt_secret_key) < 32 or self.jwt_secret_key == "development-only-change-this-secret":
+            issues.append("JWT_SECRET_KEY must be a unique secret of at least 32 characters")
+        if not self.bootstrap_admin_token or len(self.bootstrap_admin_token) < 32:
+            issues.append("BOOTSTRAP_ADMIN_TOKEN must be configured with at least 32 characters")
+        if not self.database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+            issues.append("DATABASE_URL must use PostgreSQL in production")
+        origins = self.cors_origin_list
+        if not origins or "*" in origins:
+            issues.append("CORS_ORIGINS must list explicit trusted origins; wildcard is not allowed")
+        if any(origin.startswith("http://") and "localhost" not in origin and "127.0.0.1" not in origin for origin in origins):
+            issues.append("Production CORS origins must use HTTPS")
+        return issues
 
 
 settings = Settings()
