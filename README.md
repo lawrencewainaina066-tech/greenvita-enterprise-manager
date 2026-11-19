@@ -88,7 +88,7 @@ Set `AI_PROVIDER=openai`, add a valid `OPENAI_API_KEY`, and set `AI_MODEL`. API 
 
 Working development workflows include biomass harvest recording, inventory item registration, production batch creation, laboratory result recording, dashboard totals, and the GV-001 experimental feedstock calculation. The AI screen connects to a server-side OpenAI Responses API adapter when configured; the API key is never sent to the browser. The model receives a limited read-only enterprise snapshot and cannot mutate operational records.
 
-Sales & Distribution, Finance, Reports, Administration and Research & Crop Trials are roadmap placeholders, not completed workflows. Authentication, role-based permissions, tamper-resistant audit controls, inventory lot traceability, backups, monitoring and a security review are not yet implemented. Alembic now runs a baseline schema migration automatically at API container startup; future schema changes must be added as explicit migration revisions. The API intentionally refuses to start with `ENVIRONMENT=production` until these controls are completed.
+Sales & Distribution, Finance, Reports and Research & Crop Trials remain roadmap placeholders. Authentication now includes password login, expiring bearer tokens, administrator/operator roles, administrator-managed operator accounts and audit events for supported actions. The frontend validates an existing session against the API. These controls are an initial implementation, not a completed security certification; inventory lot traceability, tested backups, monitoring, rate limiting, and independent security review remain outstanding. Alembic migrations are explicit and must be reviewed against a backup before applying them to any database containing existing records. The API intentionally refuses to start with `ENVIRONMENT=production` until production controls are reviewed and approved.
 
 ## Scientific and regulatory note
 
@@ -113,6 +113,6 @@ Inventory movement examples:
 - `movement_type=adjustment` sets the counted on-hand balance to the supplied quantity.
 - An issue that would make stock negative is rejected.
 
-Batch status changes use `PATCH /api/v1/batches/{batch_code}/status`. Every transition is recorded in batch history. These endpoints are currently development-only and are not protected by user authentication; do not expose this API publicly or use it for real commercial stock control yet.
+Batch status changes use `PATCH /api/v1/batches/{batch_code}/status`. Every transition is recorded in batch history. Operational endpoints require a valid active user bearer token. User and audit-management endpoints additionally require the administrator role. The application remains development-stage; do not use it as the sole system of record for commercial stock control until backups, monitoring, access review and independent security testing are in place.
 
 Backend tests cover request validation, inventory balances, batch transitions, laboratory-result linkage, database health and clean-database migration.
