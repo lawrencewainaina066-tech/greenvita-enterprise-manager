@@ -7,11 +7,11 @@ from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.entities import (
     BatchStatusEvent, BiomassHarvest, InventoryItem, InventoryMovement,
-    ProductionBatch, LabResult, AuditLog, User,
+    ProductionBatch, LabResult, AuditLog, User, CropTrial, TrialObservation,\n    Customer, SalesOrder, FinanceEntry,
 )
 from app.schemas.core import (
     AIQuestion, BatchCreate, BatchStatusUpdate, FormulationCalculate,
-    HarvestCreate, InventoryCreate, InventoryMovementCreate, LabResultCreate,
+    HarvestCreate, InventoryCreate, InventoryMovementCreate, LabResultCreate,\n    CropTrialCreate, TrialObservationCreate, CustomerCreate, SalesOrderCreate, FinanceEntryCreate,
 )
 from app.services.ai import answer_question
 
@@ -439,3 +439,193 @@ async def ask_ai(payload: AIQuestion, db: Session = Depends(get_db)):
         payload.question,
         permitted_context="\\n".join(context_lines),
     )
+
+
+# Research & crop-trial workflows
+@router.get("/research/trials")
+def list_trials(db: Session = Depends(get_db)):
+    rows = db.scalars(select(CropTrial).order_by(CropTrial.created_at.desc()).limit(250)).all()
+    return [{k: getattr(r, k) for k in ("id","trial_code","title","crop","variety","location","treatment","control_description","replication_count","duration_days","start_date","status","notes","created_at")} for r in rows]
+
+
+@router.post("/research/trials", status_code=201)
+def create_trial(payload: CropTrialCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    if db.scalar(select(CropTrial.id).where(CropTrial.trial_code == payload.trial_code)):
+        raise HTTPException(status_code=409, detail="Trial code already exists")
+    row = CropTrial(**payload.model_dump())
+    db.add(row)
+    try:
+        db.flush()
+        db.add(AuditLog(actor_user_id=actor.id, action="crop_trial_created", entity_type="crop_trial", entity_id=row.trial_code, details=f"Created trial: {row.title}"))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(row)
+    return {"id": row.id, "trial_code": row.trial_code, "status": row.status}
+
+
+@router.get("/research/trials/{trial_code}/observations")
+def list_trial_observations(trial_code: str, db: Session = Depends(get_db)):
+    trial = db.scalar(select(CropTrial).where(CropTrial.trial_code == trial_code))
+    if not trial:
+        raise HTTPException(status_code=404, detail="Crop trial not found")
+    rows = db.scalars(select(TrialObservation).where(TrialObservation.trial_id == trial.id).order_by(TrialObservation.observation_date.desc())).all()
+    return [{"id": r.id, "observation_date": r.observation_date, "plot_code": r.plot_code, "measurement": r.measurement, "value": r.value, "unit": r.unit, "notes": r.notes} for r in rows]
+
+
+@router.post("/research/trials/{trial_code}/observations", status_code=201)
+def create_trial_observation(trial_code: str, payload: TrialObservationCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    trial = db.scalar(select(CropTrial).where(CropTrial.trial_code == trial_code))
+    if not trial:
+        raise HTTPException(status_code=404, detail="Crop trial not found")
+    if trial.status in {"completed", "cancelled"}:
+        raise HTTPException(status_code=409, detail="Cannot add observations to a closed trial")
+    row = TrialObservation(trial_id=trial.id, **payload.model_dump())
+    db.add(row)
+    try:
+        db.flush()
+        db.add(AuditLog(actor_user_id=actor.id, action="trial_observation_created", entity_type="crop_trial", entity_id=trial_code, details=f"{row.measurement}: {row.value} {row.unit} on plot {row.plot_code}"))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(row)
+    return {"id": row.id, "trial_code": trial_code, "measurement": row.measurement, "value": row.value, "unit": row.unit}
+
+
+@router.patch("/research/trials/{trial_code}/status")
+def update_trial_status(trial_code: str, status_value: str, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    if status_value not in {"active", "completed", "cancelled"}:
+        raise HTTPException(status_code=422, detail="Status must be active, completed or cancelled")
+    row = db.scalar(select(CropTrial).where(CropTrial.trial_code == trial_code).with_for_update())
+    if not row:
+        raise HTTPException(status_code=404, detail="Crop trial not found")
+    previous = row.status
+    row.status = status_value
+    try:
+        db.add(AuditLog(actor_user_id=actor.id, action="crop_trial_status_changed", entity_type="crop_trial", entity_id=trial_code, details=f"{previous} -> {status_value}"))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"trial_code": trial_code, "status": row.status}
+
+
+# Customer, order and distribution records
+@router.get("/sales/customers")
+def list_customers(db: Session = Depends(get_db)):
+    rows = db.scalars(select(Customer).order_by(Customer.name).limit(500)).all()
+    return [{k: getattr(r, k) for k in ("id","customer_code","name","phone","email","location","customer_type","created_at")} for r in rows]
+
+
+@router.post("/sales/customers", status_code=201)
+def create_customer(payload: CustomerCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    if db.scalar(select(Customer.id).where(Customer.customer_code == payload.customer_code)):
+        raise HTTPException(status_code=409, detail="Customer code already exists")
+    row = Customer(**payload.model_dump())
+    db.add(row)
+    try:
+        db.flush()
+        db.add(AuditLog(actor_user_id=actor.id, action="customer_created", entity_type="customer", entity_id=row.customer_code, details=f"Registered customer {row.name}"))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(row)
+    return {"id": row.id, "customer_code": row.customer_code, "name": row.name}
+
+
+@router.get("/sales/orders")
+def list_sales_orders(db: Session = Depends(get_db)):
+    rows = db.execute(select(SalesOrder, Customer.name).join(Customer).order_by(SalesOrder.created_at.desc()).limit(500)).all()
+    return [{"id": r.SalesOrder.id, "order_number": r.SalesOrder.order_number, "customer_id": r.SalesOrder.customer_id, "customer_name": r.name, "product_code": r.SalesOrder.product_code, "product_name": r.SalesOrder.product_name, "quantity": r.SalesOrder.quantity, "unit": r.SalesOrder.unit, "unit_price": r.SalesOrder.unit_price, "total_amount": r.SalesOrder.total_amount, "status": r.SalesOrder.status, "order_date": r.SalesOrder.order_date, "notes": r.SalesOrder.notes} for r in rows]
+
+
+@router.post("/sales/orders", status_code=201)
+def create_sales_order(payload: SalesOrderCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    if db.scalar(select(SalesOrder.id).where(SalesOrder.order_number == payload.order_number)):
+        raise HTTPException(status_code=409, detail="Order number already exists")
+    if not db.get(Customer, payload.customer_id):
+        raise HTTPException(status_code=404, detail="Customer not found")
+    data = payload.model_dump()
+    data["total_amount"] = round(data["quantity"] * data["unit_price"], 2)
+    row = SalesOrder(**data)
+    db.add(row)
+    try:
+        db.flush()
+        db.add(AuditLog(actor_user_id=actor.id, action="sales_order_created", entity_type="sales_order", entity_id=row.order_number, details=f"Order total KES {row.total_amount:.2f}"))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(row)
+    return {"id": row.id, "order_number": row.order_number, "total_amount": row.total_amount, "status": row.status}
+
+
+@router.patch("/sales/orders/{order_number}/status")
+def update_sales_order_status(order_number: str, status_value: str, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    if status_value not in {"confirmed", "dispatched", "delivered", "cancelled"}:
+        raise HTTPException(status_code=422, detail="Invalid order status")
+    row = db.scalar(select(SalesOrder).where(SalesOrder.order_number == order_number).with_for_update())
+    if not row:
+        raise HTTPException(status_code=404, detail="Sales order not found")
+    if row.status in {"delivered", "cancelled"}:
+        raise HTTPException(status_code=409, detail="Closed order cannot be changed")
+    previous = row.status
+    row.status = status_value
+    try:
+        db.add(AuditLog(actor_user_id=actor.id, action="sales_order_status_changed", entity_type="sales_order", entity_id=order_number, details=f"{previous} -> {status_value}"))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return {"order_number": order_number, "status": row.status}
+
+
+# Cashbook: entries are recorded separately from orders to avoid treating an order as paid.
+@router.get("/finance/entries")
+def list_finance_entries(db: Session = Depends(get_db)):
+    rows = db.scalars(select(FinanceEntry).order_by(FinanceEntry.entry_date.desc(), FinanceEntry.id.desc()).limit(1000)).all()
+    return [{"id": r.id, "entry_type": r.entry_type, "category": r.category, "description": r.description, "amount": r.amount, "entry_date": r.entry_date, "reference": r.reference} for r in rows]
+
+
+@router.post("/finance/entries", status_code=201)
+def create_finance_entry(payload: FinanceEntryCreate, db: Session = Depends(get_db), actor: User = Depends(get_current_user)):
+    row = FinanceEntry(**payload.model_dump())
+    db.add(row)
+    try:
+        db.flush()
+        db.add(AuditLog(actor_user_id=actor.id, action="finance_entry_created", entity_type="finance_entry", entity_id=str(row.id), details=f"{row.entry_type} KES {row.amount:.2f}: {row.category}"))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(row)
+    return {"id": row.id, "entry_type": row.entry_type, "amount": row.amount}
+
+
+@router.get("/finance/summary")
+def finance_summary(db: Session = Depends(get_db)):
+    income = db.scalar(select(func.coalesce(func.sum(FinanceEntry.amount), 0)).where(FinanceEntry.entry_type == "income")) or 0
+    expenses = db.scalar(select(func.coalesce(func.sum(FinanceEntry.amount), 0)).where(FinanceEntry.entry_type == "expense")) or 0
+    orders = db.scalar(select(func.coalesce(func.sum(SalesOrder.total_amount), 0)).where(SalesOrder.status != "cancelled")) or 0
+    return {"recorded_income_kes": round(float(income),2), "recorded_expenses_kes": round(float(expenses),2), "cashbook_net_kes": round(float(income)-float(expenses),2), "open_order_value_kes": round(float(orders),2), "currency":"KES", "note":"Cashbook income is manually recorded. Sales orders are not counted as received cash."}
+
+
+@router.get("/reports/overview")
+def reports_overview(db: Session = Depends(get_db)):
+    return {
+        "harvest_records": db.scalar(select(func.count()).select_from(BiomassHarvest)) or 0,
+        "fresh_biomass_kg": float(db.scalar(select(func.coalesce(func.sum(BiomassHarvest.fresh_kg),0))) or 0),
+        "dry_biomass_kg": float(db.scalar(select(func.coalesce(func.sum(BiomassHarvest.dry_kg),0))) or 0),
+        "inventory_items": db.scalar(select(func.count()).select_from(InventoryItem)) or 0,
+        "production_batches": db.scalar(select(func.count()).select_from(ProductionBatch)) or 0,
+        "crop_trials": db.scalar(select(func.count()).select_from(CropTrial)) or 0,
+        "trial_observations": db.scalar(select(func.count()).select_from(TrialObservation)) or 0,
+        "customers": db.scalar(select(func.count()).select_from(Customer)) or 0,
+        "sales_orders": db.scalar(select(func.count()).select_from(SalesOrder)) or 0,
+        "finance_entries": db.scalar(select(func.count()).select_from(FinanceEntry)) or 0,
+        "finance": finance_summary(db),
+        "currency":"KES",
+    }
