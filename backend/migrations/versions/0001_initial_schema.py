@@ -4,6 +4,9 @@ This first revision uses SQLAlchemy metadata with checkfirst=True so it can
 initialize a fresh database and safely baseline databases created by the
 previous development create_all startup. Future schema changes must use
 explicit Alembic operations in new revisions.
+
+New tables introduced after this baseline must be created by their own
+revision, not implicitly by this metadata snapshot.
 """
 from alembic import op
 
@@ -17,7 +20,15 @@ depends_on = None
 
 
 def upgrade():
-    Base.metadata.create_all(bind=op.get_bind(), checkfirst=True)
+    baseline_tables = [
+        table for table in Base.metadata.sorted_tables
+        if table.name != "audit_logs"
+    ]
+    Base.metadata.create_all(
+        bind=op.get_bind(),
+        tables=baseline_tables,
+        checkfirst=True,
+    )
 
 
 def downgrade():
