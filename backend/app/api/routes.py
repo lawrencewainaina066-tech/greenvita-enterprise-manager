@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_db
+from app.api.auth import get_current_user
 from app.models.entities import (
     BatchStatusEvent, BiomassHarvest, InventoryItem, InventoryMovement,
     ProductionBatch, LabResult,
@@ -14,10 +15,10 @@ from app.schemas.core import (
 )
 from app.services.ai import answer_question
 
-router = APIRouter()
+public_router = APIRouter()\nrouter = APIRouter(dependencies=[Depends(get_current_user)])
 
 
-@router.get("/health")
+@public_router.get("/health")
 def health(db: Session = Depends(get_db)):
     try:
         db.execute(select(1))
