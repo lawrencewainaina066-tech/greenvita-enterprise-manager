@@ -7,9 +7,12 @@ from app.api.routes import public_router, router
 
 
 if settings.environment.lower() == "production":
+    issues = settings.production_security_issues()
     raise RuntimeError(
-        "Production mode remains blocked until security tests, frontend authentication, "
-        "database review, deployment secrets and a security review are completed."
+        "Production startup is intentionally disabled. "
+        + ("Configuration issues: " + "; ".join(issues) + ". " if issues else "")
+        + "Enable production only after frontend authentication, database migration review, "
+        "deployment secrets, CI security tests and a documented security review are complete."
     )
 
 app = FastAPI(
