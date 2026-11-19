@@ -29,7 +29,7 @@ def client():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=1, email="test-admin@example.com", role="admin", is_active=True)
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=1, email="test-admin@example.com", full_name="Test Admin", role="admin", is_active=True)
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
