@@ -67,3 +67,7 @@ export function hasSession(): boolean {
 export function apiMe<T>(): Promise<T> {
   return request<T>('/auth/me', { method: 'GET' });
 }
+
+export function apiPatch<T>(path: string, body?: unknown): Promise<T> {
+  return request<T>(path, { method: 'PATCH', ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+}
