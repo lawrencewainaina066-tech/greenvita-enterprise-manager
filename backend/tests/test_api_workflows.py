@@ -206,3 +206,51 @@ def test_ai_endpoint_receives_read_only_enterprise_snapshot(client, monkeypatch)
     assert "Compost: 8.0 kg" in captured["context"]
     assert "LOW STOCK" in captured["context"]
     assert "GV-AI-001" in captured["context"]
+
+
+
+def test_operational_routes_require_authentication():
+    with TestClient(app) as unauthenticated:
+        response = unauthenticated.get("/api/v1/dashboard")
+        assert response.status_code == 401
+
+
+def test_login_and_current_user(client):
+    from app.core.security import hash_password
+    from app.models.entities import User
+    from app.api.auth import get_db as auth_get_db
+
+    # The test fixture uses the same database override as the API.
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    user = User(
+        email="test-admin@example.com",
+        full_name="Test Admin",
+        hashed_password=hash_password("Correct-Horse-Battery-42"),
+        role="admin",
+        is_active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    db.close()
+    try:
+        next(db_gen)
+    except StopIteration:
+        pass
+
+    login = client.post(
+        "/api/v1/auth/token",
+        data={"username": "test-admin@example.com", "password": "Correct-Horse-Battery-42"},
+    )
+    assert login.status_code == 200
+    token = login.json()["access_token"]
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
+    assert me.json()["email"] == "test-admin@example.com"
+
+    bad_login = client.post(
+        "/api/v1/auth/token",
+        data={"username": "test-admin@example.com", "password": "wrong-password"},
+    )
+    assert bad_login.status_code == 401
