@@ -7,11 +7,13 @@ from app.core.database import get_db
 from app.api.auth import get_current_user
 from app.models.entities import (
     BatchStatusEvent, BiomassHarvest, InventoryItem, InventoryMovement,
-    ProductionBatch, LabResult, AuditLog, User, CropTrial, TrialObservation,\n    Customer, SalesOrder, FinanceEntry,
+    ProductionBatch, LabResult, AuditLog, User, CropTrial, TrialObservation,
+    Customer, SalesOrder, FinanceEntry,
 )
 from app.schemas.core import (
     AIQuestion, BatchCreate, BatchStatusUpdate, FormulationCalculate,
-    HarvestCreate, InventoryCreate, InventoryMovementCreate, LabResultCreate,\n    CropTrialCreate, TrialObservationCreate, CustomerCreate, SalesOrderCreate, FinanceEntryCreate,
+    HarvestCreate, InventoryCreate, InventoryMovementCreate, LabResultCreate,
+    CropTrialCreate, TrialObservationCreate, CustomerCreate, SalesOrderCreate, FinanceEntryCreate,
 )
 from app.services.ai import answer_question
 
