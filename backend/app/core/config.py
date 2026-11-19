@@ -34,8 +34,8 @@ class Settings(BaseSettings):
         origins = self.cors_origin_list
         if not origins or "*" in origins:
             issues.append("CORS_ORIGINS must list explicit trusted origins; wildcard is not allowed")
-        if any(origin.startswith("http://") and "localhost" not in origin and "127.0.0.1" not in origin for origin in origins):
-            issues.append("Production CORS origins must use HTTPS")
+        if any(not origin.startswith("https://") for origin in origins):
+            issues.append("Every production CORS origin must use HTTPS; local HTTP origins are not allowed")
         return issues
 
 
