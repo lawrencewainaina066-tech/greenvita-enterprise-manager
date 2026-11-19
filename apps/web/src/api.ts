@@ -2,14 +2,10 @@ const DEVELOPMENT_API_BASE = 'http://localhost:8000/api/v1';
 const TOKEN_KEY = 'greenvita_access_token';
 const API_BASE = (
   import.meta.env.VITE_API_URL ||
-  (import.meta.env.DEV ? DEVELOPMENT_API_BASE : '')
+  (import.meta.env.DEV ? DEVELOPMENT_API_BASE : '/api/v1')
 ).trim().replace(/\/$/, '');
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!API_BASE) {
-    throw new Error('Public API is not configured yet. GREENVITA is currently running in demonstration mode; no records have been sent or saved.');
-  }
-
   let response: Response;
   const token = sessionStorage.getItem(TOKEN_KEY);
   try {
@@ -18,7 +14,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: { Accept: 'application/json', ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init?.headers },
     });
   } catch {
-    throw new Error('Cannot reach the GREENVITA API. Start the local backend or check the hosted API service and its CORS configuration.');
+    throw new Error('Cannot reach the GREENVITA API. Check that the GREENVITA application server is running.');
   }
 
   const raw = await response.text();
@@ -47,7 +43,6 @@ export function apiPost<T>(path: string, body: unknown, signal?: AbortSignal): P
 
 
 export async function apiLogin(email: string, password: string): Promise<void> {
-  if (!API_BASE) throw new Error('The secure API has not been deployed yet.');
   const body = new URLSearchParams({ username: email, password });
   const response = await fetch(`${API_BASE}/auth/token`, {
     method: 'POST',
