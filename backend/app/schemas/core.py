@@ -84,12 +84,12 @@ class CropTrialCreate(StrictInput):
     control_description: str = Field(min_length=3, max_length=240)
     replication_count: int = Field(default=3, ge=2, le=100)
     duration_days: int = Field(gt=0, le=3650)
-    start_date: str = Field(pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+    start_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     notes: str = Field(default="", max_length=3000)
 
 
 class TrialObservationCreate(StrictInput):
-    observation_date: str = Field(pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+    observation_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     plot_code: str = Field(min_length=1, max_length=80)
     measurement: str = Field(min_length=2, max_length=120)
     value: float = Field(allow_inf_nan=False)
@@ -114,7 +114,7 @@ class SalesOrderCreate(StrictInput):
     quantity: float = Field(gt=0, allow_inf_nan=False)
     unit: str = Field(min_length=1, max_length=30)
     unit_price: float = Field(ge=0, allow_inf_nan=False)
-    order_date: str = Field(pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+    order_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     notes: str = Field(default="", max_length=2000)
 
 
@@ -123,5 +123,5 @@ class FinanceEntryCreate(StrictInput):
     category: str = Field(min_length=2, max_length=100)
     description: str = Field(min_length=3, max_length=240)
     amount: float = Field(gt=0, allow_inf_nan=False)
-    entry_date: str = Field(pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+    entry_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     reference: str = Field(default="", max_length=100)
