@@ -5,6 +5,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
+from app.api.auth import get_current_user
+from types import SimpleNamespace
 from app.main import app
 from app.models import entities  # noqa: F401
 
@@ -27,6 +29,7 @@ def client():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=1, email="test-admin@example.com", role="admin", is_active=True)
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
