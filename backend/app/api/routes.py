@@ -439,8 +439,7 @@ async def ask_ai(payload: AIQuestion, db: Session = Depends(get_db)):
 
     return await answer_question(
         payload.question,
-        permitted_context="
-".join(context_lines),
+        permitted_context="\\n".join(context_lines),
     )
 
 
