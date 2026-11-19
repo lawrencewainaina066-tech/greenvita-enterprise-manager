@@ -63,3 +63,7 @@ export function apiLogout(): void {
 export function hasSession(): boolean {
   return Boolean(sessionStorage.getItem(TOKEN_KEY));
 }
+
+export function apiMe<T>(): Promise<T> {
+  return request<T>('/auth/me', { method: 'GET' });
+}
