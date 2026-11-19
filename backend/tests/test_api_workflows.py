@@ -254,3 +254,55 @@ def test_login_and_current_user(client):
         data={"username": "test-admin@example.com", "password": "wrong-password"},
     )
     assert bad_login.status_code == 401
+
+
+def test_admin_can_manage_operator_and_review_audit_logs(client):
+    created = client.post(
+        "/api/v1/auth/users",
+        json={
+            "email": "operator@example.com",
+            "full_name": "Greenhouse Operator",
+            "password": "Strong-Operator-Password-42",
+        },
+    )
+    assert created.status_code == 201
+    operator = created.json()
+    assert operator["role"] == "operator"
+    assert operator["is_active"] is True
+
+    users = client.get("/api/v1/auth/users")
+    assert users.status_code == 200
+    assert any(row["email"] == "operator@example.com" for row in users.json())
+
+    logs = client.get("/api/v1/auth/audit-logs")
+    assert logs.status_code == 200
+    assert any(row["action"] == "operator_created" for row in logs.json())
+
+    deactivated = client.patch(f"/api/v1/auth/users/{operator['id']}/deactivate")
+    assert deactivated.status_code == 200
+    assert deactivated.json()["is_active"] is False
+
+    logs = client.get("/api/v1/auth/audit-logs").json()
+    assert any(row["action"] == "operator_deactivated" for row in logs)
+
+
+def test_operator_cannot_manage_users_or_view_audit_logs(client):
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=2, email="operator@example.com", full_name="Operator",
+        role="operator", is_active=True,
+    )
+    assert client.get("/api/v1/auth/users").status_code == 403
+    assert client.post(
+        "/api/v1/auth/users",
+        json={
+            "email": "another@example.com",
+            "full_name": "Another Operator",
+            "password": "Strong-Operator-Password-42",
+        },
+    ).status_code == 403
+    assert client.get("/api/v1/auth/audit-logs").status_code == 403
+
+
+def test_admin_cannot_deactivate_self_or_another_admin(client):
+    self_deactivate = client.patch("/api/v1/auth/users/1/deactivate")
+    assert self_deactivate.status_code == 409
