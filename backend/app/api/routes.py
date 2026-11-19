@@ -15,7 +15,8 @@ from app.schemas.core import (
 )
 from app.services.ai import answer_question
 
-public_router = APIRouter()\nrouter = APIRouter(dependencies=[Depends(get_current_user)])
+public_router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 @public_router.get("/health")
