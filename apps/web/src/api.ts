@@ -1,4 +1,4 @@
-const DEVELOPMENT_API_BASE = 'http://127.0.0.1:8000/api/v1';
+const DEVELOPMENT_API_BASE = '/api/v1';
 const TOKEN_KEY = 'greenvita_access_token';
 const API_BASE = (
   import.meta.env.VITE_API_URL ||
@@ -41,17 +41,21 @@ export function apiPost<T>(path: string, body: unknown, signal?: AbortSignal): P
   return request<T>(path, { method: 'POST', body: JSON.stringify(body), signal });
 }
 
-
 export async function apiLogin(email: string, password: string): Promise<void> {
   const body = new URLSearchParams({ username: email, password });
-  const response = await fetch(`${API_BASE}/auth/token`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/auth/token`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+    });
+  } catch {
+    throw new Error('Cannot reach the GREENVITA API. The application server may be stopped; please check the backend terminal.');
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.access_token) {
-    throw new Error(typeof data.detail === 'string' ? data.detail : 'Login failed. Check your email and password.');
+    throw new Error(typeof data.detail === 'string' ? data.detail : `Login failed (HTTP ${response.status}). Check your account details.`);
   }
   sessionStorage.setItem(TOKEN_KEY, data.access_token);
 }
