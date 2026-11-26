@@ -28,6 +28,33 @@ Open:
 - API documentation: http://localhost:8000/docs
 - API health check: http://localhost:8000/api/v1/health
 
+### First administrator account
+
+Before the first sign-in, set `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_NAME`, and a unique one-time `BOOTSTRAP_ADMIN_TOKEN` in the repository-root `.env` file. Generate a token locally, for example:
+
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Keep the token private. Restart the API with `docker compose up -d --force-recreate api`, open the web application, and use the configured email, token, and a password of at least 12 characters to create the first administrator. The bootstrap endpoint closes permanently after the first account is created; the token is not stored by the frontend.
+
+## Free public demo deployment
+
+The repository includes a Render Blueprint in `render.yaml` for a single-origin public demo and an external Neon PostgreSQL database. This avoids a paid server plan, but it is **not a production deployment**:
+
+- Render's free web service spins down after 15 minutes without traffic; waking it can take about a minute. It has an ephemeral filesystem and free usage quotas.
+- Neon's free database is limited to 1 GB per project and 100 compute-unit hours per month, scales to zero after inactivity, and does not include production-grade backup or uptime guarantees.
+- Do not use the free demo for confidential or business-critical records. Keep separate exports of any demonstration data.
+- The service runs with `ENVIRONMENT=demo`. The API intentionally refuses `ENVIRONMENT=production` until production controls and an independent review are completed.
+
+To deploy:
+
+1. Create a free Neon project and database. In Neon, copy the pooled connection string and keep it private. SQLAlchemy accepts Neon's standard `postgresql://` URL; the application selects the installed Psycopg 3 driver automatically.
+2. Push this repository, including `render.yaml`, to a GitHub branch you control.
+3. In Render, choose **New → Blueprint**, connect the repository and select the branch. Render reads `render.yaml`, creates a free Docker web service, and prompts for `DATABASE_URL`, `BOOTSTRAP_ADMIN_EMAIL`, and `BOOTSTRAP_ADMIN_NAME`. Use the Neon connection string and your chosen first-admin identity. Render generates the JWT and one-time bootstrap secrets.
+4. After the deploy is healthy, open the Render service URL. Get the generated `BOOTSTRAP_ADMIN_TOKEN` from that service's environment settings and use it once on the first-run screen. The first-admin token and database URL must not be committed or shared in chat.
+5. Test login and the health endpoint. Check Neon and Render usage limits periodically; free-tier terms and quotas can change.
+
 If PowerShell cannot find Node or npm in the current session, run:
 
 ```powershell
@@ -86,9 +113,9 @@ Set `AI_PROVIDER=openai`, add a valid `OPENAI_API_KEY`, and set `AI_MODEL`. API 
 
 ## Current scope and limitations
 
-Working development workflows include biomass harvest recording, inventory item registration, production batch creation, laboratory result recording, dashboard totals, and the GV-001 experimental feedstock calculation. The AI screen connects to a server-side OpenAI Responses API adapter when configured; the API key is never sent to the browser. The model receives a limited read-only enterprise snapshot and cannot mutate operational records.
+Working development workflows include biomass harvest recording, inventory item registration and movements, production batch status and history, laboratory result recording, dashboard totals, research trials and observations, customer and sales-order tracking, cashbook entries, reports, and the GV-001 experimental feedstock calculation. The AI screen connects to a server-side provider when configured; the API key is never sent to the browser. The model receives a limited read-only enterprise snapshot and cannot mutate operational records.
 
-Sales & Distribution, Finance, Reports, Administration and Research & Crop Trials are roadmap placeholders, not completed workflows. Authentication, role-based permissions, tamper-resistant audit controls, inventory lot traceability, backups, monitoring and a security review are not yet implemented. Alembic now runs a baseline schema migration automatically at API container startup; future schema changes must be added as explicit migration revisions. The API intentionally refuses to start with `ENVIRONMENT=production` until these controls are completed.
+Authentication includes password login, expiring bearer tokens, administrator/operator roles, administrator-managed operator accounts, first-run administrator bootstrap, and audit events for supported actions. The frontend validates sessions against the API. These controls are an initial implementation, not a completed security certification; inventory lot traceability, tested backups, monitoring, rate limiting, and independent security review remain outstanding. Alembic migrations are explicit and must be reviewed against a backup before applying them to any database containing existing records. The API intentionally refuses to start with `ENVIRONMENT=production` until production controls are reviewed and approved.
 
 ## Scientific and regulatory note
 
@@ -113,6 +140,6 @@ Inventory movement examples:
 - `movement_type=adjustment` sets the counted on-hand balance to the supplied quantity.
 - An issue that would make stock negative is rejected.
 
-Batch status changes use `PATCH /api/v1/batches/{batch_code}/status`. Every transition is recorded in batch history. These endpoints are currently development-only and are not protected by user authentication; do not expose this API publicly or use it for real commercial stock control yet.
+Batch status changes use `PATCH /api/v1/batches/{batch_code}/status`. Every transition is recorded in batch history. Operational endpoints require a valid active user bearer token. User and audit-management endpoints additionally require the administrator role. The application remains development-stage; do not use it as the sole system of record for commercial stock control until backups, monitoring, access review and independent security testing are in place.
 
 Backend tests cover request validation, inventory balances, batch transitions, laboratory-result linkage, database health and clean-database migration.

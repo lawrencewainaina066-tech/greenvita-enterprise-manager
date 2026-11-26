@@ -106,3 +106,96 @@ class LabResult(Base):
     method: Mapped[str] = mapped_column(String(160), default="", nullable=False)
     laboratory: Mapped[str] = mapped_column(String(160), default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class AuditLog(Base):
+    """Append-only record of security-sensitive and operational actions."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    actor_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    action: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    entity_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    details: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+
+
+class CropTrial(Base):
+    __tablename__ = "crop_trials"
+    __table_args__ = (CheckConstraint("duration_days > 0", name="ck_trial_duration_positive"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    trial_code: Mapped[str] = mapped_column(String(80), unique=True, index=True, nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    crop: Mapped[str] = mapped_column(String(100), nullable=False)
+    variety: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    location: Mapped[str] = mapped_column(String(160), default="", nullable=False)
+    treatment: Mapped[str] = mapped_column(String(240), nullable=False)
+    control_description: Mapped[str] = mapped_column(String(240), nullable=False)
+    replication_count: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
+    duration_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    start_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    status: Mapped[str] = mapped_column(String(30), default="planned", nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class TrialObservation(Base):
+    __tablename__ = "trial_observations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    trial_id: Mapped[int] = mapped_column(ForeignKey("crop_trials.id"), index=True, nullable=False)
+    observation_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    plot_code: Mapped[str] = mapped_column(String(80), nullable=False)
+    measurement: Mapped[str] = mapped_column(String(120), nullable=False)
+    value: Mapped[float] = mapped_column(Float, nullable=False)
+    unit: Mapped[str] = mapped_column(String(40), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    customer_code: Mapped[str] = mapped_column(String(80), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(180), nullable=False)
+    phone: Mapped[str] = mapped_column(String(50), default="", nullable=False)
+    email: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    location: Mapped[str] = mapped_column(String(180), default="", nullable=False)
+    customer_type: Mapped[str] = mapped_column(String(50), default="retail", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SalesOrder(Base):
+    __tablename__ = "sales_orders"
+    __table_args__ = (CheckConstraint("quantity > 0 AND unit_price >= 0", name="ck_sales_order_amounts"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    order_number: Mapped[str] = mapped_column(String(80), unique=True, index=True, nullable=False)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True, nullable=False)
+    product_code: Mapped[str] = mapped_column(String(80), nullable=False)
+    product_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    quantity: Mapped[float] = mapped_column(Float, nullable=False)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False)
+    unit_price: Mapped[float] = mapped_column(Float, nullable=False)
+    total_amount: Mapped[float] = mapped_column(Float, nullable=False)
+    status: Mapped[str] = mapped_column(String(30), default="pending", nullable=False)
+    order_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class FinanceEntry(Base):
+    __tablename__ = "finance_entries"
+    __table_args__ = (CheckConstraint("amount > 0", name="ck_finance_amount_positive"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    entry_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    category: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[str] = mapped_column(String(240), nullable=False)
+    amount: Mapped[float] = mapped_column(Float, nullable=False)
+    entry_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    reference: Mapped[str] = mapped_column(String(100), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)

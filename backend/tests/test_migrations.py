@@ -24,6 +24,7 @@ def test_alembic_initializes_fresh_database(tmp_path):
 
     assert {
         "users",
+        "audit_logs",
         "biomass_harvests",
         "inventory_items",
         "inventory_movements",

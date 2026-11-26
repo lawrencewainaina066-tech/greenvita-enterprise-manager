@@ -72,3 +72,56 @@ class InventoryMovementCreate(StrictInput):
 class BatchStatusUpdate(StrictInput):
     status: str = Field(pattern="^(in_production|awaiting_qc|released|rejected)$")
     reason: str = Field(min_length=3, max_length=500)
+
+
+class CropTrialCreate(StrictInput):
+    trial_code: str = Field(min_length=3, max_length=80)
+    title: str = Field(min_length=3, max_length=180)
+    crop: str = Field(min_length=2, max_length=100)
+    variety: str = Field(default="", max_length=120)
+    location: str = Field(default="", max_length=160)
+    treatment: str = Field(min_length=3, max_length=240)
+    control_description: str = Field(min_length=3, max_length=240)
+    replication_count: int = Field(default=3, ge=2, le=100)
+    duration_days: int = Field(gt=0, le=3650)
+    start_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    notes: str = Field(default="", max_length=3000)
+
+
+class TrialObservationCreate(StrictInput):
+    observation_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    plot_code: str = Field(min_length=1, max_length=80)
+    measurement: str = Field(min_length=2, max_length=120)
+    value: float = Field(allow_inf_nan=False)
+    unit: str = Field(min_length=1, max_length=40)
+    notes: str = Field(default="", max_length=2000)
+
+
+class CustomerCreate(StrictInput):
+    customer_code: str = Field(min_length=2, max_length=80)
+    name: str = Field(min_length=2, max_length=180)
+    phone: str = Field(default="", max_length=50)
+    email: str = Field(default="", max_length=255)
+    location: str = Field(default="", max_length=180)
+    customer_type: str = Field(default="retail", max_length=50)
+
+
+class SalesOrderCreate(StrictInput):
+    order_number: str = Field(min_length=3, max_length=80)
+    customer_id: int = Field(gt=0)
+    product_code: str = Field(min_length=2, max_length=80)
+    product_name: str = Field(min_length=2, max_length=160)
+    quantity: float = Field(gt=0, allow_inf_nan=False)
+    unit: str = Field(min_length=1, max_length=30)
+    unit_price: float = Field(ge=0, allow_inf_nan=False)
+    order_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    notes: str = Field(default="", max_length=2000)
+
+
+class FinanceEntryCreate(StrictInput):
+    entry_type: str = Field(pattern="^(income|expense)$")
+    category: str = Field(min_length=2, max_length=100)
+    description: str = Field(min_length=3, max_length=240)
+    amount: float = Field(gt=0, allow_inf_nan=False)
+    entry_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    reference: str = Field(default="", max_length=100)

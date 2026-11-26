@@ -5,8 +5,12 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
+from app.api.auth import get_current_user
+from types import SimpleNamespace
 from app.main import app
 from app.models import entities  # noqa: F401
+from app.core.security import hash_password
+from app.models.entities import User
 
 
 @pytest.fixture()
@@ -18,6 +22,12 @@ def client():
     )
     TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
+    with TestingSession() as setup_db:
+        admin = User(email="test-admin@example.com", full_name="Test Admin", hashed_password=hash_password("Correct-Horse-Battery-42"), role="admin", is_active=True)
+        setup_db.add(admin)
+        setup_db.commit()
+        setup_db.refresh(admin)
+        admin_id = admin.id
 
     def override_get_db():
         db = TestingSession()
@@ -27,6 +37,7 @@ def client():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=admin_id, email="test-admin@example.com", full_name="Test Admin", role="admin", is_active=True)
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
@@ -203,3 +214,80 @@ def test_ai_endpoint_receives_read_only_enterprise_snapshot(client, monkeypatch)
     assert "Compost: 8.0 kg" in captured["context"]
     assert "LOW STOCK" in captured["context"]
     assert "GV-AI-001" in captured["context"]
+
+
+
+def test_operational_routes_require_authentication():
+    with TestClient(app) as unauthenticated:
+        response = unauthenticated.get("/api/v1/dashboard")
+        assert response.status_code == 401
+
+
+def test_login_and_current_user(client):
+    login = client.post(
+        "/api/v1/auth/token",
+        data={"username": "test-admin@example.com", "password": "Correct-Horse-Battery-42"},
+    )
+    assert login.status_code == 200
+    token = login.json()["access_token"]
+    me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 200
+    assert me.json()["email"] == "test-admin@example.com"
+
+    bad_login = client.post(
+        "/api/v1/auth/token",
+        data={"username": "test-admin@example.com", "password": "wrong-password"},
+    )
+    assert bad_login.status_code == 401
+
+
+def test_admin_can_manage_operator_and_review_audit_logs(client):
+    created = client.post(
+        "/api/v1/auth/users",
+        json={
+            "email": "operator@example.com",
+            "full_name": "Greenhouse Operator",
+            "password": "Strong-Operator-Password-42",
+        },
+    )
+    assert created.status_code == 201
+    operator = created.json()
+    assert operator["role"] == "operator"
+    assert operator["is_active"] is True
+
+    users = client.get("/api/v1/auth/users")
+    assert users.status_code == 200
+    assert any(row["email"] == "operator@example.com" for row in users.json())
+
+    logs = client.get("/api/v1/auth/audit-logs")
+    assert logs.status_code == 200
+    assert any(row["action"] == "operator_created" for row in logs.json())
+
+    deactivated = client.patch(f"/api/v1/auth/users/{operator['id']}/deactivate")
+    assert deactivated.status_code == 200
+    assert deactivated.json()["is_active"] is False
+
+    logs = client.get("/api/v1/auth/audit-logs").json()
+    assert any(row["action"] == "operator_deactivated" for row in logs)
+
+
+def test_operator_cannot_manage_users_or_view_audit_logs(client):
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=2, email="operator@example.com", full_name="Operator",
+        role="operator", is_active=True,
+    )
+    assert client.get("/api/v1/auth/users").status_code == 403
+    assert client.post(
+        "/api/v1/auth/users",
+        json={
+            "email": "another@example.com",
+            "full_name": "Another Operator",
+            "password": "Strong-Operator-Password-42",
+        },
+    ).status_code == 403
+    assert client.get("/api/v1/auth/audit-logs").status_code == 403
+
+
+def test_admin_cannot_deactivate_self_or_another_admin(client):
+    self_deactivate = client.patch("/api/v1/auth/users/1/deactivate")
+    assert self_deactivate.status_code == 409
