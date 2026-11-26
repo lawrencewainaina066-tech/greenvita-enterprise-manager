@@ -45,6 +45,58 @@ def test_bootstrap_rejects_missing_or_wrong_token(bootstrap_client):
         data={"username": "admin@example.com", "password": "Long-Strong-Password-42"},
     )
     assert response.status_code == 403
+    assert response.json()["detail"] == "Invalid administrator bootstrap token"
+
+    wrong_token = bootstrap_client.post(
+        "/api/v1/auth/bootstrap",
+        data={"username": "admin@example.com", "password": "Long-Strong-Password-42"},
+        headers={"X-Bootstrap-Token": "incorrect-token"},
+    )
+    assert wrong_token.status_code == 403
+    assert wrong_token.json()["detail"] == "Invalid administrator bootstrap token"
+
+
+def test_bootstrap_reports_disabled_configuration(bootstrap_client, monkeypatch):
+    monkeypatch.setattr(settings, "bootstrap_admin_token", "")
+    response = bootstrap_client.post(
+        "/api/v1/auth/bootstrap",
+        data={"username": "admin@example.com", "password": "Long-Strong-Password-42"},
+        headers={"X-Bootstrap-Token": "incorrect-token"},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Administrator bootstrap is not enabled"
+
+def test_setup_status_tracks_one_time_admin_bootstrap(bootstrap_client):
+    status = bootstrap_client.get("/api/v1/auth/setup-status")
+    assert status.status_code == 200
+    assert status.json() == {
+        "account_exists": False,
+        "bootstrap_enabled": True,
+        "setup_required": True,
+    }
+
+    created = bootstrap_client.post(
+        "/api/v1/auth/bootstrap",
+        data={"username": "admin@example.com", "password": "Long-Strong-Password-42"},
+        headers={"X-Bootstrap-Token": "test-bootstrap-token-with-at-least-32-chars"},
+    )
+    assert created.status_code == 201
+    assert bootstrap_client.get("/api/v1/auth/setup-status").json() == {
+        "account_exists": True,
+        "bootstrap_enabled": True,
+        "setup_required": False,
+    }
+
+
+def test_setup_status_reports_unconfigured_bootstrap(bootstrap_client, monkeypatch):
+    monkeypatch.setattr(settings, "bootstrap_admin_token", "")
+    response = bootstrap_client.get("/api/v1/auth/setup-status")
+    assert response.status_code == 200
+    assert response.json() == {
+        "account_exists": False,
+        "bootstrap_enabled": False,
+        "setup_required": False,
+    }
 
 
 def test_bootstrap_rejects_unconfigured_email(bootstrap_client):

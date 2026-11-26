@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: greenvita-enterprise-manager-demo
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_NAME
+        value: GREENVITA Enterprise Manager
+      - key: ENVIRONMENT
+        value: demo
+      - key: API_V1_PREFIX
+        value: /api/v1
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "60"
+      - key: BOOTSTRAP_ADMIN_TOKEN
+        generateValue: true
+      - key: BOOTSTRAP_ADMIN_EMAIL
+        sync: false
+      - key: BOOTSTRAP_ADMIN_NAME
+        sync: false
+      - key: AI_PROVIDER
+        value: disabled

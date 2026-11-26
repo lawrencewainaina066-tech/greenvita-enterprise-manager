@@ -54,8 +54,10 @@ def bootstrap_first_admin(
     db: Session = Depends(get_db),
 ):
     configured_token = settings.bootstrap_admin_token
-    if not configured_token or not secrets.compare_digest(x_bootstrap_token, configured_token):
+    if not configured_token:
         raise HTTPException(status_code=403, detail="Administrator bootstrap is not enabled")
+    if not secrets.compare_digest(x_bootstrap_token, configured_token):
+        raise HTTPException(status_code=403, detail="Invalid administrator bootstrap token")
     if db.scalar(select(User.id).limit(1)) is not None:
         raise HTTPException(status_code=409, detail="An account already exists; bootstrap is permanently closed")
     if payload.username.lower().strip() != settings.bootstrap_admin_email.lower():
@@ -79,6 +81,17 @@ def bootstrap_first_admin(
     db.commit()
     db.refresh(user)
     return {"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role}
+
+
+@router.get("/auth/setup-status")
+def setup_status(db: Session = Depends(get_db)):
+    account_exists = db.scalar(select(User.id).limit(1)) is not None
+    bootstrap_enabled = bool(settings.bootstrap_admin_token)
+    return {
+        "account_exists": account_exists,
+        "bootstrap_enabled": bootstrap_enabled,
+        "setup_required": not account_exists and bootstrap_enabled,
+    }
 
 
 @router.post("/auth/token")

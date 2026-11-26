@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [item.strip().rstrip("/") for item in self.cors_origins.split(",") if item.strip()]
 
+    @property
+    def sqlalchemy_database_url(self) -> str:
+        if self.database_url.startswith("postgresql://"):
+            return self.database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+        return self.database_url
+
     def production_security_issues(self) -> list[str]:
         issues = []
         if len(self.jwt_secret_key) < 32 or self.jwt_secret_key == "development-only-change-this-secret":

@@ -1,4 +1,4 @@
-const DEVELOPMENT_API_BASE = 'http://localhost:8000/api/v1';
+const DEVELOPMENT_API_BASE = 'http://127.0.0.1:8000/api/v1';
 const TOKEN_KEY = 'greenvita_access_token';
 const API_BASE = (
   import.meta.env.VITE_API_URL ||
@@ -54,6 +54,27 @@ export async function apiLogin(email: string, password: string): Promise<void> {
     throw new Error(typeof data.detail === 'string' ? data.detail : 'Login failed. Check your email and password.');
   }
   sessionStorage.setItem(TOKEN_KEY, data.access_token);
+}
+
+export interface SetupStatus {
+  account_exists: boolean;
+  bootstrap_enabled: boolean;
+  setup_required: boolean;
+}
+
+export function apiSetupStatus(): Promise<SetupStatus> {
+  return request<SetupStatus>('/auth/setup-status', { method: 'GET' });
+}
+
+export function apiBootstrapAdmin(email: string, password: string, bootstrapToken: string): Promise<void> {
+  return request<void>('/auth/bootstrap', {
+    method: 'POST',
+    body: new URLSearchParams({ username: email, password }),
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'X-Bootstrap-Token': bootstrapToken,
+    },
+  });
 }
 
 export function apiLogout(): void {

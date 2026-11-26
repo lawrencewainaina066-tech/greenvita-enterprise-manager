@@ -1,5 +1,5 @@
 # Build the React frontend.
-FROM node:20-alpine AS frontend-build
+FROM node:20-bookworm-slim AS frontend-build
 WORKDIR /workspace/apps/web
 COPY apps/web/package*.json ./
 RUN npm install
@@ -15,4 +15,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
 COPY --from=frontend-build /workspace/apps/web/dist ./static
 EXPOSE 8000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "if [ \"${ENVIRONMENT:-development}\" != \"production\" ]; then alembic -c alembic.ini upgrade head || exit $?; fi; exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

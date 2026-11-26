@@ -1,6 +1,24 @@
 from app.core.config import Settings
 
 
+def test_standard_postgres_url_uses_psycopg_driver():
+    settings = Settings(
+        database_url="postgresql://demo:placeholder@ep-example.neon.tech/app?sslmode=require",
+    )
+
+    assert settings.sqlalchemy_database_url == (
+        "postgresql+psycopg://demo:placeholder@ep-example.neon.tech/app?sslmode=require"
+    )
+
+
+def test_explicit_psycopg_and_sqlite_urls_are_unchanged():
+    postgres = Settings(database_url="postgresql+psycopg://demo:placeholder@db/app")
+    sqlite = Settings(database_url="sqlite:///./test.db")
+
+    assert postgres.sqlalchemy_database_url == postgres.database_url
+    assert sqlite.sqlalchemy_database_url == sqlite.database_url
+
+
 def test_production_rejects_local_http_cors_origins():
     settings = Settings(
         environment="production",
