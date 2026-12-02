@@ -291,3 +291,33 @@ def test_operator_cannot_manage_users_or_view_audit_logs(client):
 def test_admin_cannot_deactivate_self_or_another_admin(client):
     self_deactivate = client.patch("/api/v1/auth/users/1/deactivate")
     assert self_deactivate.status_code == 409
+
+
+
+def test_organisation_registration_creates_owner_and_free_subscription(client):
+    response = client.post("/api/v1/auth/organisations/register", json={
+        "organisation_name": "GreenVita Nyandarua",
+        "email": "owner@greenvita.example",
+        "full_name": "GreenVita Owner",
+        "password": "Strong-Organisation-Password-42",
+        "business_type": "organic_inputs",
+    })
+    assert response.status_code == 201
+    data = response.json()
+    assert data["membership"]["role"] == "owner"
+    assert data["subscription"] == {
+        "plan_code": "free", "status": "active", "amount_kes": 0
+    }
+    assert data["organisation"]["currency"] == "KES"
+    assert data["organisation"]["slug"] == "greenvita-nyandarua"
+
+
+def test_organisation_registration_rejects_duplicate_email(client):
+    payload = {
+        "organisation_name": "Another Enterprise",
+        "email": "test-admin@example.com",
+        "full_name": "Duplicate User",
+        "password": "Strong-Organisation-Password-42",
+    }
+    response = client.post("/api/v1/auth/organisations/register", json=payload)
+    assert response.status_code == 409
