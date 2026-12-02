@@ -321,3 +321,97 @@ def test_organisation_registration_rejects_duplicate_email(client):
     }
     response = client.post("/api/v1/auth/organisations/register", json=payload)
     assert response.status_code == 409
+
+
+
+def _register_org_owner(client, email="org-owner@example.com"):
+    response = client.post("/api/v1/auth/organisations/register", json={
+        "organisation_name": "Member Test Organisation",
+        "email": email,
+        "full_name": "Organisation Owner",
+        "password": "Strong-Organisation-Password-42",
+    })
+    assert response.status_code == 201
+    data = response.json()
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=data["user"]["id"], email=email, full_name="Organisation Owner",
+        role="operator", is_active=True,
+    )
+    return data
+
+
+def _register_member_account(client, email):
+    response = client.post("/api/v1/auth/organisations/register", json={
+        "organisation_name": f"Account for {email}",
+        "email": email,
+        "full_name": "Test Member",
+        "password": "Strong-Organisation-Password-42",
+    })
+    assert response.status_code == 201
+    return response.json()["user"]
+
+
+def test_organisation_owner_can_list_and_add_members(client):
+    owner = _register_org_owner(client)
+    member = _register_member_account(client, "worker@example.com")
+    organisation_id = owner["organisation"]["id"]
+
+    listed = client.get(f"/api/v1/auth/organisations/{organisation_id}/members")
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+    assert listed.json()[0]["role"] == "owner"
+
+    added = client.post(
+        f"/api/v1/auth/organisations/{organisation_id}/members",
+        json={"email": member["email"], "role": "production_operator"},
+    )
+    assert added.status_code == 201
+    assert added.json()["role"] == "production_operator"
+    assert added.json()["is_active"] is True
+
+    listed = client.get(f"/api/v1/auth/organisations/{organisation_id}/members")
+    assert listed.status_code == 200
+    assert {row["email"] for row in listed.json()} == {
+        "org-owner@example.com", "worker@example.com"
+    }
+
+
+def test_organisation_owner_cannot_remove_last_active_owner(client):
+    owner = _register_org_owner(client, "sole-owner@example.com")
+    organisation_id = owner["organisation"]["id"]
+    membership_id = owner["membership"]["id"] if "id" in owner["membership"] else None
+
+    members = client.get(f"/api/v1/auth/organisations/{organisation_id}/members")
+    assert members.status_code == 200
+    membership_id = members.json()[0]["membership_id"]
+
+    response = client.patch(
+        f"/api/v1/auth/organisations/{organisation_id}/members/{membership_id}",
+        json={"is_active": False},
+    )
+    assert response.status_code == 409
+
+
+def test_organisation_admin_cannot_assign_owner_role(client):
+    owner = _register_org_owner(client, "primary-owner@example.com")
+    organisation_id = owner["organisation"]["id"]
+    admin_user = _register_member_account(client, "org-admin@example.com")
+    worker = _register_member_account(client, "candidate@example.com")
+
+    # The test client authenticates as the registered owner; add the admin through
+    # the owner-controlled endpoint, then authenticate as that member.
+    added_admin = client.post(
+        f"/api/v1/auth/organisations/{organisation_id}/members",
+        json={"email": admin_user["email"], "role": "admin"},
+    )
+    assert added_admin.status_code == 201
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id=admin_user["id"], email=admin_user["email"], full_name="Test Member",
+        role="operator", is_active=True,
+    )
+
+    response = client.post(
+        f"/api/v1/auth/organisations/{organisation_id}/members",
+        json={"email": worker["email"], "role": "owner"},
+    )
+    assert response.status_code == 403
