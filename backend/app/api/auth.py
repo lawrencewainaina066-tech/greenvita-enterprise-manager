@@ -10,7 +10,7 @@ from jose import JWTError
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import create_access_token, decode_access_token, hash_password, verify_password
-from app.models.entities import AuditLog, User
+from app.models.entities import AuditLog, Organisation, OrganisationMembership, OrganisationSubscription, User
 
 router = APIRouter()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.api_v1_prefix}/auth/token")
@@ -20,6 +20,14 @@ class OperatorCreate(BaseModel):
     email: str = Field(min_length=5, max_length=255)
     full_name: str = Field(min_length=2, max_length=160)
     password: str = Field(min_length=12, max_length=128)
+
+
+class OrganisationRegistration(BaseModel):
+    organisation_name: str = Field(min_length=2, max_length=180)
+    email: str = Field(min_length=5, max_length=255)
+    full_name: str = Field(min_length=2, max_length=160)
+    password: str = Field(min_length=12, max_length=128)
+    business_type: str = Field(default="organic_inputs", min_length=2, max_length=80)
 
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
@@ -45,6 +53,66 @@ def require_admin(user: User = Depends(get_current_user)) -> User:
     if user.role != "admin":
         raise HTTPException(status_code=403, detail="Administrator access required")
     return user
+
+
+
+def _organisation_slug(name: str, db: Session) -> str:
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:80] or "organisation"
+    slug = base
+    suffix = 2
+    while db.scalar(select(Organisation.id).where(Organisation.slug == slug)) is not None:
+        tail = f"-{suffix}"
+        slug = f"{base[:100-len(tail)]}{tail}"
+        suffix += 1
+    return slug
+
+
+@router.post("/auth/organisations/register", status_code=201)
+def register_organisation(payload: OrganisationRegistration, db: Session = Depends(get_db)):
+    """Create an account, organisation, owner membership and free subscription atomically."""
+    email = payload.email.strip().lower()
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+        raise HTTPException(status_code=422, detail="A valid email address is required")
+    if db.scalar(select(User.id).where(User.email == email)) is not None:
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    user = User(email=email, full_name=payload.full_name.strip(),
+                hashed_password=hash_password(payload.password), role="operator", is_active=True)
+    organisation = Organisation(name=payload.organisation_name.strip(),
+        slug=_organisation_slug(payload.organisation_name, db),
+        business_type=payload.business_type.strip().lower(), country_code="KE", currency="KES")
+    try:
+        db.add_all([user, organisation])
+        db.flush()
+        db.add(OrganisationMembership(organisation_id=organisation.id, user_id=user.id,
+                                      role="owner", is_active=True))
+        db.add(OrganisationSubscription(organisation_id=organisation.id, plan_code="free",
+                                        status="active", billing_cycle="monthly", amount_kes=0))
+        db.add(AuditLog(actor_user_id=user.id, action="organisation_registered",
+                        entity_type="organisation", entity_id=str(organisation.id),
+                        details="New organisation registered on the free plan"))
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    db.refresh(user)
+    db.refresh(organisation)
+    return {"user": {"id": user.id, "email": user.email, "full_name": user.full_name},
+            "organisation": {"id": organisation.id, "name": organisation.name,
+                             "slug": organisation.slug, "business_type": organisation.business_type,
+                             "country_code": organisation.country_code, "currency": organisation.currency},
+            "membership": {"role": "owner"},
+            "subscription": {"plan_code": "free", "status": "active", "amount_kes": 0}}
+
+
+@router.get("/auth/organisations")
+def list_my_organisations(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(OrganisationMembership).where(
+        OrganisationMembership.user_id == user.id,
+        OrganisationMembership.is_active.is_(True)).order_by(OrganisationMembership.created_at.asc())).all()
+    return [{"id": row.organisation.id, "name": row.organisation.name,
+             "slug": row.organisation.slug, "role": row.role,
+             "is_active": row.organisation.is_active}
+            for row in rows if row.organisation and row.organisation.is_active]
 
 
 @router.post("/auth/bootstrap", status_code=201)
