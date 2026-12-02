@@ -6,3 +6,11 @@ node_modules/
 dist/
 src-tauri/target/
 *.db
+
+# Local environment and editor files
+.env.txt
+.vscode/settings.json
+
+# Generated development files
+apps/web/build-errors.txt
+apps/web/tsconfig.tsbuildinfo
