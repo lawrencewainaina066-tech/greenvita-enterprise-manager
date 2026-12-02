@@ -10,7 +10,7 @@ from app.core.database import Base
 from app.models import entities  # noqa: F401
 
 revision = "0002_saas_account_foundation"
-down_revision = "0001_initial_schema"
+down_revision = "0003_enterprise_workflows"
 branch_labels = None
 depends_on = None
 
