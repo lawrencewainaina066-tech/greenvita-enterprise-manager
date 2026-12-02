@@ -261,3 +261,177 @@ def list_audit_logs(
          "details": row.details, "created_at": row.created_at}
         for row in rows
     ]
+
+
+# Organisation membership administration. These endpoints manage account access only;
+# operational records remain unavailable to tenant users until tenant scoping is complete.
+ORG_ROLES = {
+    "owner", "admin", "manager", "production_operator",
+    "researcher", "sales_operator", "viewer",
+}
+
+
+class OrganisationMemberCreate(BaseModel):
+    email: str = Field(min_length=5, max_length=255)
+    role: str = Field(default="viewer", min_length=3, max_length=40)
+
+
+class OrganisationMemberUpdate(BaseModel):
+    role: str | None = Field(default=None, min_length=3, max_length=40)
+    is_active: bool | None = None
+
+
+def _require_org_manager(organisation_id: int, user: User, db: Session) -> OrganisationMembership:
+    organisation = db.get(Organisation, organisation_id)
+    if not organisation or not organisation.is_active:
+        raise HTTPException(status_code=404, detail="Organisation not found")
+    membership = db.scalar(select(OrganisationMembership).where(
+        OrganisationMembership.organisation_id == organisation_id,
+        OrganisationMembership.user_id == user.id,
+        OrganisationMembership.is_active.is_(True),
+    ))
+    if not membership or membership.role not in {"owner", "admin"}:
+        raise HTTPException(status_code=403, detail="Active organisation owner or admin access required")
+    return membership
+
+
+def _audit_membership_change(db: Session, actor_id: int, action: str,
+                             membership: OrganisationMembership, details: str) -> None:
+    db.add(AuditLog(
+        actor_user_id=actor_id, action=action,
+        entity_type="organisation_membership", entity_id=str(membership.id),
+        details=details,
+    ))
+
+
+@router.get("/auth/organisations/{organisation_id}/members")
+def list_organisation_members(
+    organisation_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _require_org_manager(organisation_id, user, db)
+    rows = db.scalars(select(OrganisationMembership).where(
+        OrganisationMembership.organisation_id == organisation_id
+    ).order_by(OrganisationMembership.created_at.asc(), OrganisationMembership.id.asc())).all()
+    return [{
+        "membership_id": row.id, "user_id": row.user_id,
+        "email": row.user.email, "full_name": row.user.full_name,
+        "role": row.role, "is_active": row.is_active, "joined_at": row.created_at,
+    } for row in rows]
+
+
+@router.post("/auth/organisations/{organisation_id}/members", status_code=201)
+def add_organisation_member(
+    organisation_id: int,
+    payload: OrganisationMemberCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    actor = _require_org_manager(organisation_id, user, db)
+    email = payload.email.strip().lower()
+    role = payload.role.strip().lower()
+    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+        raise HTTPException(status_code=422, detail="A valid email address is required")
+    if role not in ORG_ROLES:
+        raise HTTPException(status_code=422, detail="Invalid organisation role")
+    if role == "owner" and actor.role != "owner":
+        raise HTTPException(status_code=403, detail="Only an owner can assign the owner role")
+    target = db.scalar(select(User).where(User.email == email))
+    if not target or not target.is_active:
+        raise HTTPException(status_code=404, detail="Active user account not found")
+    existing = db.scalar(select(OrganisationMembership).where(
+        OrganisationMembership.organisation_id == organisation_id,
+        OrganisationMembership.user_id == target.id,
+    ))
+    if existing:
+        raise HTTPException(status_code=409, detail="This user already has an organisation membership")
+    membership = OrganisationMembership(
+        organisation_id=organisation_id, user_id=target.id, role=role, is_active=True,
+    )
+    try:
+        db.add(membership)
+        db.flush()
+        _audit_membership_change(db, user.id, "organisation_member_added", membership,
+                                 f"Added {email} with role {role} to organisation {organisation_id}")
+        db.commit()
+        db.refresh(membership)
+    except Exception:
+        db.rollback()
+        raise
+    return {
+        "membership_id": membership.id, "user_id": target.id,
+        "email": target.email, "full_name": target.full_name,
+        "role": membership.role, "is_active": membership.is_active,
+    }
+
+
+@router.patch("/auth/organisations/{organisation_id}/members/{membership_id}")
+def update_organisation_member(
+    organisation_id: int,
+    membership_id: int,
+    payload: OrganisationMemberUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    actor = _require_org_manager(organisation_id, user, db)
+    if payload.role is None and payload.is_active is None:
+        raise HTTPException(status_code=422, detail="Provide a role or is_active value")
+
+    # Lock the organisation row so concurrent owner changes serialize on databases
+    # that support row-level locks (including PostgreSQL).
+    organisation = db.scalar(select(Organisation).where(
+        Organisation.id == organisation_id
+    ).with_for_update())
+    if not organisation or not organisation.is_active:
+        raise HTTPException(status_code=404, detail="Organisation not found")
+
+    member = db.scalar(select(OrganisationMembership).where(
+        OrganisationMembership.id == membership_id,
+        OrganisationMembership.organisation_id == organisation_id,
+    ).with_for_update())
+    if not member:
+        raise HTTPException(status_code=404, detail="Organisation member not found")
+    if actor.role != "owner" and member.role == "owner":
+        raise HTTPException(status_code=403, detail="Admins cannot modify an owner membership")
+
+    new_role = payload.role.strip().lower() if payload.role is not None else member.role
+    new_active = payload.is_active if payload.is_active is not None else member.is_active
+    if new_role not in ORG_ROLES:
+        raise HTTPException(status_code=422, detail="Invalid organisation role")
+    if new_role == "owner" and actor.role != "owner":
+        raise HTTPException(status_code=403, detail="Only an owner can assign the owner role")
+
+    removes_active_owner = member.role == "owner" and member.is_active and (
+        new_role != "owner" or not new_active
+    )
+    if removes_active_owner:
+        owners = db.scalar(select(OrganisationMembership.id).where(
+            OrganisationMembership.organisation_id == organisation_id,
+            OrganisationMembership.role == "owner",
+            OrganisationMembership.is_active.is_(True),
+        ).limit(2))
+        owner_ids = db.scalars(select(OrganisationMembership.id).where(
+            OrganisationMembership.organisation_id == organisation_id,
+            OrganisationMembership.role == "owner",
+            OrganisationMembership.is_active.is_(True),
+        ).with_for_update()).all()
+        if len(owner_ids) <= 1:
+            raise HTTPException(status_code=409, detail="The organisation must retain at least one active owner")
+
+    old_role, old_active = member.role, member.is_active
+    member.role, member.is_active = new_role, new_active
+    _audit_membership_change(
+        db, user.id, "organisation_member_updated", member,
+        f"Organisation {organisation_id}: role {old_role} -> {new_role}; active {old_active} -> {new_active}",
+    )
+    try:
+        db.commit()
+        db.refresh(member)
+    except Exception:
+        db.rollback()
+        raise
+    return {
+        "membership_id": member.id, "user_id": member.user_id,
+        "role": member.role, "is_active": member.is_active,
+    }
