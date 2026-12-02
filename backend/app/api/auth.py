@@ -331,7 +331,7 @@ def add_organisation_member(
     actor = _require_org_manager(organisation_id, user, db)
     email = payload.email.strip().lower()
     role = payload.role.strip().lower()
-    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(status_code=422, detail="A valid email address is required")
     if role not in ORG_ROLES:
         raise HTTPException(status_code=422, detail="Invalid organisation role")
@@ -406,11 +406,6 @@ def update_organisation_member(
         new_role != "owner" or not new_active
     )
     if removes_active_owner:
-        owners = db.scalar(select(OrganisationMembership.id).where(
-            OrganisationMembership.organisation_id == organisation_id,
-            OrganisationMembership.role == "owner",
-            OrganisationMembership.is_active.is_(True),
-        ).limit(2))
         owner_ids = db.scalars(select(OrganisationMembership.id).where(
             OrganisationMembership.organisation_id == organisation_id,
             OrganisationMembership.role == "owner",
