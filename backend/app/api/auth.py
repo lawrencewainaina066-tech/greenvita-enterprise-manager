@@ -71,7 +71,7 @@ def _organisation_slug(name: str, db: Session) -> str:
 def register_organisation(payload: OrganisationRegistration, db: Session = Depends(get_db)):
     """Create an account, organisation, owner membership and free subscription atomically."""
     email = payload.email.strip().lower()
-    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise HTTPException(status_code=422, detail="A valid email address is required")
     if db.scalar(select(User.id).where(User.email == email)) is not None:
         raise HTTPException(status_code=409, detail="An account with this email already exists")
