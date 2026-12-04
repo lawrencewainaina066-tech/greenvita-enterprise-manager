@@ -115,12 +115,12 @@ class CropTrialCreate(StrictInput):
     control: str = Field(min_length=3, max_length=240)
     hypothesis: str = Field(default="", max_length=3000)
     status: str = Field(default="planned", pattern="^(planned|active|completed|paused)$")
-    start_date: str = Field(pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+    start_date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     end_date: str = Field(default="", max_length=10)
 
 
 class TrialObservationCreate(StrictInput):
-    observed_on: str = Field(pattern=r"^\\d{4}-\\d{2}-\\d{2}$")
+    observed_on: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
     plot_code: str = Field(default="", max_length=80)
     metric: str = Field(min_length=2, max_length=120)
     value: float = Field(allow_inf_nan=False)
