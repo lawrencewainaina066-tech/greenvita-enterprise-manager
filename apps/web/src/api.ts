@@ -176,7 +176,7 @@ function demoRequest<T>(path: string, init?: RequestInit): T {
   }
   if (clean === 'admin/settings' && method === 'GET') return { ...state.settings, environment: 'browser-demo', security_notice: 'Browser-only demo settings. Authentication and role enforcement are not active.', role_matrix: [{ role: 'owner', description: 'Organisation ownership (planned)' }, { role: 'admin', description: 'Administration and configuration (planned)' }, { role: 'operator', description: 'Operational records (planned)' }, { role: 'viewer', description: 'Read-only access (planned)' }] } as T;
   if (clean === 'admin/settings' && method === 'PUT') { state.settings = { ...body }; return save({ ...state.settings, environment: 'browser-demo', security_notice: 'Browser-only demo settings. Authentication and role enforcement are not active.', role_matrix: [{ role: 'owner', description: 'Organisation ownership (planned)' }, { role: 'admin', description: 'Administration and configuration (planned)' }, { role: 'operator', description: 'Operational records (planned)' }, { role: 'viewer', description: 'Read-only access (planned)' }] }); }
-  fail('This workflow is not available in browser demo mode.');
+  return fail('This workflow is not available in browser demo mode.');
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
