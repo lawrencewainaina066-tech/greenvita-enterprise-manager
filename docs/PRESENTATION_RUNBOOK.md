@@ -36,7 +36,7 @@ The project is configured for local Ollama by default. For live AI during the pr
 
 A Cloudflare Pages preview can be used only if the repository's Pages project is already connected and configured to build this branch. The previously recorded successful preview was for a different commit/branch; it does not prove this new branch has deployed. After pushing this branch, check the Cloudflare Pages deployment list for a preview associated with `presentation/demo-ready`. Do not point a production domain at this branch.
 
-The online static frontend and the local API are separate. The local API binds to loopback (127.0.0.1) and is not publicly accessible. Do not expose the development API or database to the internet. For an online presentation, use the frontend's existing offline/demo experience unless a separately secured demo API is provisioned.
+The online static frontend and the local API are separate. The local API binds to loopback (127.0.0.1) and is not publicly accessible. The new sales, finance, research, report and organisation-profile workflows require the local API and database. Do not expose the development API or database to the internet. For a remote online presentation, use the static interface only to walk through the screens unless a separately secured demo API is provisioned.
 
 ## Suggested presentation flow
 
@@ -47,11 +47,15 @@ The online static frontend and the local API are separate. The local API binds t
 5. Production — demonstrate a batch and its controlled status progression.
 6. Quality Control — show laboratory result recording and the release/rejection decision boundary.
 7. GREENVITA AI — demonstrate only if the local Ollama connection is responding.
-8. Sales, Finance, Reports, Administration, and Research & Crop Trials — identify these as planned/placeholder areas, not completed workflows.
+8. Sales & Distribution — register a demo customer, create an order, confirm it, and record a dispatch reference.
+9. Finance — enter a clearly labelled sample income or expense and review the ledger summary.
+10. Research & Crop Trials — register a controlled trial with treatment/control groups and add a dated observation.
+11. Reports — review consolidated live totals and export the summary CSV.
+12. Administration — edit the demo organisation profile and explain the proposed role model. Do not present the role descriptions as active access controls.
 
 ## Data and claims
 
-Use synthetic presentation records only. Clearly identify them as demo data and never enter customer, supplier, employee, financial, or confidential farm information. Do not claim that experimental formulations are validated fertilizer grades, proven crop treatments, certified products, or regulator-approved. Product efficacy, safety, shelf life, and nutrient grade require accredited laboratory testing, controlled field trials, and applicable Kenyan regulatory review.
+Use synthetic presentation records only. Clearly identify them as demo data and never enter real customer, supplier, employee, financial, or confidential farm information. The Finance screen is a simple manual ledger, not double-entry or bank-reconciled accounting. Sales order totals are a pipeline figure and do not mean that cash has been received. Crop-trial records and observations are research documentation, not evidence of efficacy. Administration edits a demo organisation profile only; authentication and role enforcement are not active. Do not claim that experimental formulations are validated fertilizer grades, proven crop treatments, certified products, or regulator-approved. Product efficacy, safety, shelf life, and nutrient grade require accredited laboratory testing, controlled field trials, and applicable Kenyan regulatory review.
 
 ## Stop the local demo
 
@@ -67,8 +71,12 @@ This keeps the local database volume. Do not use `docker compose down -v` unless
 - [ ] Docker Desktop is running.
 - [ ] API health endpoint returns `status: ok`.
 - [ ] Frontend opens at localhost:5173.
-- [ ] Dashboard and core workflow screens load.
+- [ ] Dashboard and all five presentation-stage enterprise modules load with the local API.
+- [ ] Sales order status and dispatch-reference workflow is demonstrated.
+- [ ] Finance entries and the consolidated report are demonstrated.
+- [ ] Crop trial and observation records are demonstrated.
+- [ ] Administration limitations and missing authentication are disclosed.
 - [ ] Demo data is synthetic and labelled.
 - [ ] AI response is tested, or AI is disclosed as offline.
-- [ ] Placeholder modules are described honestly.
+- [ ] Development-only security limitations and scientific/financial caveats are described honestly.
 - [ ] No production credentials or real customer data are present.
