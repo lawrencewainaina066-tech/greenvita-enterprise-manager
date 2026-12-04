@@ -18,7 +18,7 @@ def main():
     try:
         models = (
             BiomassHarvest, InventoryItem, ProductionBatch, LabResult,
-            Customer, SalesOrder, FinanceEntry, CropTrial, TrialObservation,
+            Customer, SalesOrder, FinanceEntry, CropTrial, TrialObservation, OrganizationSetting,
         )
         existing = sum(db.scalar(select(func.count()).select_from(model)) or 0 for model in models)
         if existing:
