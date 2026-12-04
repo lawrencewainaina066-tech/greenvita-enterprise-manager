@@ -26,7 +26,7 @@ Requirements: Git for Windows, Node.js LTS, npm, and Docker Desktop (Linux engin
    - API docs: http://localhost:8000/docs
    - API health: http://localhost:8000/api/v1/health
 
-The script is non-destructive. It does not run production deployments, erase database volumes, or change the `main` branch. It uses the local `.env` file and creates it from `.env.example` only when missing.
+The script is non-destructive. It does not run production deployments, erase database volumes, or change the `main` branch. It uses the local `.env` file and creates it from `.env.example` only when missing. After the API becomes healthy, it runs `backend/scripts/seed_presentation.py`: synthetic sample records are inserted only if the local database contains no existing operational records. If any records already exist, the seeder skips without changing them.
 
 ## AI assistant
 
@@ -36,7 +36,7 @@ The project is configured for local Ollama by default. For live AI during the pr
 
 A Cloudflare Pages preview can be used only if the repository's Pages project is already connected and configured to build this branch. The previously recorded successful preview was for a different commit/branch; it does not prove this new branch has deployed. After pushing this branch, check the Cloudflare Pages deployment list for a preview associated with `presentation/demo-ready`. Do not point a production domain at this branch.
 
-The online static frontend and the local API are separate. The local API binds to loopback (127.0.0.1) and is not publicly accessible. The new sales, finance, research, report and organisation-profile workflows require the local API and database. Do not expose the development API or database to the internet. For a remote online presentation, use the static interface only to walk through the screens unless a separately secured demo API is provisioned.
+The online static frontend and the local API are separate. The public frontend now includes a browser-local presentation simulator with synthetic sample records; new changes are stored in that visitor's browser only and are not shared with the presenter or other visitors. Live AI is not connected in browser-only mode. The local API binds to loopback (127.0.0.1) and supports database-backed workflows on the presenter's laptop. Do not expose the development API or database to the internet.
 
 ## Suggested presentation flow
 
@@ -71,7 +71,7 @@ This keeps the local database volume. Do not use `docker compose down -v` unless
 - [ ] Docker Desktop is running.
 - [ ] API health endpoint returns `status: ok`.
 - [ ] Frontend opens at localhost:5173.
-- [ ] Dashboard and all five presentation-stage enterprise modules load with the local API.
+- [ ] Dashboard and all five presentation-stage enterprise modules load in browser demo mode and with the local API.
 - [ ] Sales order status and dispatch-reference workflow is demonstrated.
 - [ ] Finance entries and the consolidated report are demonstrated.
 - [ ] Crop trial and observation records are demonstrated.
