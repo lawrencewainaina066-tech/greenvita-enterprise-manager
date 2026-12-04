@@ -19,3 +19,16 @@ button:focus-visible{outline:3px solid #9bd7ad;outline-offset:2px}
 
 /* Clear, accessible public-demo status when the API is unavailable. */
 .offline-banner{display:flex;gap:12px;align-items:flex-start;background:#fff7e6;border:1px solid #f0d9a8;color:#76551b;border-radius:10px;padding:14px 16px;margin:0 0 20px;font-size:12px;line-height:1.5}.offline-banner p,.offline-help p{margin:4px 0 0;color:#786b50;font-size:11px;line-height:1.6}.offline-help{margin-top:18px;padding:14px 16px;border:1px solid #e7ece8;border-radius:9px;background:#f7faf7;color:#31563d;font-size:12px}.offline-help p{color:#68786d}
+
+.module-status{font-size:12px;color:#28623e;background:#eaf5ed;border-radius:8px;padding:10px 12px;margin:12px 0}
+.module-note{font-size:11px;color:#78877d;line-height:1.6;margin:12px 2px}
+.order-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.order-actions button,.product button,.dispatch-inline button{border:1px solid #dbe8dd;background:#f3f8f4;color:#275b3c;border-radius:7px;padding:7px 10px;font:600 11px 'DM Sans';cursor:pointer}
+.dispatch-inline{display:flex;gap:6px;align-items:center}
+.dispatch-inline input{width:150px;padding:7px;font-size:11px}
+.report-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.report-grid .stat{margin-top:12px;padding:12px}
+.report-grid .stat strong{font-size:20px}
+.form-card textarea{width:100%;border:1px solid #dce5dd;border-radius:7px;padding:11px 12px;font:13px 'DM Sans';color:#23382b;resize:vertical;margin:6px 0 14px}
+@media(max-width:900px){.report-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.report-grid,.columns{grid-template-columns:1fr}.order-actions{justify-content:flex-end}.dispatch-inline{width:100%}.dispatch-inline input{flex:1}}

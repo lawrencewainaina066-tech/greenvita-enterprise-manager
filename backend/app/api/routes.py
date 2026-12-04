@@ -428,3 +428,198 @@ async def ask_ai(payload: AIQuestion, db: Session = Depends(get_db)):
         payload.question,
         permitted_context="\\n".join(context_lines),
     )
+
+
+
+# Presentation-scope enterprise modules. These routes remain development-only:
+# app.main intentionally refuses ENVIRONMENT=production until authentication/RBAC
+# and the associated security controls have been implemented.
+from app.models.entities import Customer, SalesOrder, FinanceEntry, CropTrial, TrialObservation, OrganizationSetting
+from app.schemas.core import (
+    CustomerCreate, SalesOrderCreate, SalesOrderStatusUpdate,
+    FinanceEntryCreate, CropTrialCreate, TrialObservationCreate,
+    OrganizationSettingsUpdate,
+)
+
+
+@router.get("/sales/customers")
+def list_customers(db: Session = Depends(get_db)):
+    rows = db.scalars(select(Customer).order_by(Customer.name).limit(500)).all()
+    return [{"id": x.id, "name": x.name, "phone": x.phone, "email": x.email, "location": x.location} for x in rows]
+
+
+@router.post("/sales/customers", status_code=201)
+def create_customer(payload: CustomerCreate, db: Session = Depends(get_db)):
+    row = Customer(**payload.model_dump())
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id, "name": row.name, "phone": row.phone, "email": row.email, "location": row.location}
+
+
+@router.get("/sales/orders")
+def list_sales_orders(db: Session = Depends(get_db)):
+    rows = db.scalars(select(SalesOrder).order_by(SalesOrder.created_at.desc()).limit(500)).all()
+    return [{
+        "id": x.id, "order_number": x.order_number, "customer_id": x.customer_id,
+        "customer_name": x.customer.name, "product_code": x.product_code,
+        "product_name": x.product_name, "quantity": x.quantity, "unit": x.unit,
+        "unit_price": x.unit_price, "total_value": round(x.quantity * x.unit_price, 2),
+        "status": x.status, "dispatch_reference": x.dispatch_reference,
+        "created_at": x.created_at,
+    } for x in rows]
+
+
+@router.post("/sales/orders", status_code=201)
+def create_sales_order(payload: SalesOrderCreate, db: Session = Depends(get_db)):
+    if db.scalar(select(SalesOrder).where(SalesOrder.order_number == payload.order_number)):
+        raise HTTPException(status_code=409, detail="Order number already exists")
+    if not db.get(Customer, payload.customer_id):
+        raise HTTPException(status_code=404, detail="Customer not found")
+    row = SalesOrder(**payload.model_dump())
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Order number already exists or violates a data constraint") from exc
+    db.refresh(row)
+    return {"id": row.id, "order_number": row.order_number, "status": row.status, "total_value": round(row.quantity * row.unit_price, 2)}
+
+
+@router.patch("/sales/orders/{order_number}/status")
+def update_sales_order_status(order_number: str, payload: SalesOrderStatusUpdate, db: Session = Depends(get_db)):
+    row = db.scalar(select(SalesOrder).where(SalesOrder.order_number == order_number).with_for_update())
+    if not row:
+        raise HTTPException(status_code=404, detail="Sales order not found")
+    allowed = {"pending": {"confirmed", "cancelled"}, "confirmed": {"dispatched", "cancelled"}, "dispatched": set(), "cancelled": set()}
+    if payload.status not in allowed.get(row.status, set()):
+        raise HTTPException(status_code=409, detail=f"Cannot move order from {row.status} to {payload.status}")
+    if payload.status == "dispatched" and not payload.dispatch_reference.strip():
+        raise HTTPException(status_code=422, detail="A dispatch reference is required before dispatch")
+    row.status = payload.status
+    if payload.dispatch_reference:
+        row.dispatch_reference = payload.dispatch_reference.strip()
+    db.commit()
+    return {"order_number": row.order_number, "status": row.status, "dispatch_reference": row.dispatch_reference}
+
+
+@router.get("/finance/entries")
+def list_finance_entries(db: Session = Depends(get_db)):
+    rows = db.scalars(select(FinanceEntry).order_by(FinanceEntry.entry_date.desc()).limit(1000)).all()
+    return [{"id": x.id, "entry_type": x.entry_type, "category": x.category, "description": x.description, "amount": x.amount, "reference": x.reference, "entry_date": x.entry_date} for x in rows]
+
+
+@router.get("/finance/summary")
+def finance_summary(db: Session = Depends(get_db)):
+    income = db.scalar(select(func.coalesce(func.sum(FinanceEntry.amount), 0)).where(FinanceEntry.entry_type == "income")) or 0
+    expenses = db.scalar(select(func.coalesce(func.sum(FinanceEntry.amount), 0)).where(FinanceEntry.entry_type == "expense")) or 0
+    return {"income_kes": round(float(income), 2), "expenses_kes": round(float(expenses), 2), "net_kes": round(float(income) - float(expenses), 2), "currency": "KES", "note": "Based only on manually recorded finance entries; not bank-reconciled accounts."}
+
+
+@router.post("/finance/entries", status_code=201)
+def create_finance_entry(payload: FinanceEntryCreate, db: Session = Depends(get_db)):
+    row = FinanceEntry(**payload.model_dump())
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id, "entry_type": row.entry_type, "category": row.category, "description": row.description, "amount": row.amount, "reference": row.reference}
+
+
+@router.get("/research/trials")
+def list_crop_trials(db: Session = Depends(get_db)):
+    rows = db.scalars(select(CropTrial).order_by(CropTrial.created_at.desc()).limit(500)).all()
+    return [{
+        "id": x.id, "trial_code": x.trial_code, "title": x.title, "crop": x.crop,
+        "variety": x.variety, "site": x.site, "treatment": x.treatment,
+        "control": x.control, "hypothesis": x.hypothesis, "status": x.status,
+        "start_date": x.start_date, "end_date": x.end_date,
+    } for x in rows]
+
+
+@router.post("/research/trials", status_code=201)
+def create_crop_trial(payload: CropTrialCreate, db: Session = Depends(get_db)):
+    if db.scalar(select(CropTrial).where(CropTrial.trial_code == payload.trial_code)):
+        raise HTTPException(status_code=409, detail="Trial code already exists")
+    row = CropTrial(**payload.model_dump())
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Trial code already exists") from exc
+    db.refresh(row)
+    return {"id": row.id, "trial_code": row.trial_code, "status": row.status}
+
+
+@router.get("/research/trials/{trial_id}/observations")
+def list_trial_observations(trial_id: int, db: Session = Depends(get_db)):
+    if not db.get(CropTrial, trial_id):
+        raise HTTPException(status_code=404, detail="Crop trial not found")
+    rows = db.scalars(select(TrialObservation).where(TrialObservation.trial_id == trial_id).order_by(TrialObservation.observed_on.desc())).all()
+    return [{"id": x.id, "observed_on": x.observed_on, "plot_code": x.plot_code, "metric": x.metric, "value": x.value, "unit": x.unit, "notes": x.notes} for x in rows]
+
+
+@router.post("/research/trials/{trial_id}/observations", status_code=201)
+def create_trial_observation(trial_id: int, payload: TrialObservationCreate, db: Session = Depends(get_db)):
+    if not db.get(CropTrial, trial_id):
+        raise HTTPException(status_code=404, detail="Crop trial not found")
+    row = TrialObservation(trial_id=trial_id, **payload.model_dump())
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return {"id": row.id, "trial_id": row.trial_id, "metric": row.metric, "value": row.value, "unit": row.unit}
+
+
+@router.get("/reports/summary")
+def reports_summary(db: Session = Depends(get_db)):
+    harvest_count = db.scalar(select(func.count()).select_from(BiomassHarvest)) or 0
+    fresh_kg = db.scalar(select(func.coalesce(func.sum(BiomassHarvest.fresh_kg), 0))) or 0
+    dry_kg = db.scalar(select(func.coalesce(func.sum(BiomassHarvest.dry_kg), 0))) or 0
+    inventory_count = db.scalar(select(func.count()).select_from(InventoryItem)) or 0
+    low_stock = db.scalar(select(func.count()).select_from(InventoryItem).where(InventoryItem.quantity <= InventoryItem.reorder_level)) or 0
+    batch_count = db.scalar(select(func.count()).select_from(ProductionBatch)) or 0
+    sales_count = db.scalar(select(func.count()).select_from(SalesOrder)) or 0
+    sales_value = db.scalar(select(func.coalesce(func.sum(SalesOrder.quantity * SalesOrder.unit_price), 0)).where(SalesOrder.status != "cancelled")) or 0
+    income = db.scalar(select(func.coalesce(func.sum(FinanceEntry.amount), 0)).where(FinanceEntry.entry_type == "income")) or 0
+    expenses = db.scalar(select(func.coalesce(func.sum(FinanceEntry.amount), 0)).where(FinanceEntry.entry_type == "expense")) or 0
+    trial_count = db.scalar(select(func.count()).select_from(CropTrial)) or 0
+    return {
+        "generated_from": "live development database",
+        "biomass": {"harvest_records": harvest_count, "fresh_kg": round(float(fresh_kg), 2), "dry_kg": round(float(dry_kg), 2)},
+        "inventory": {"items": inventory_count, "low_stock_items": low_stock},
+        "production": {"batches": batch_count},
+        "sales": {"orders": sales_count, "open_order_value_kes": round(float(sales_value), 2)},
+        "finance": {"income_kes": round(float(income), 2), "expenses_kes": round(float(expenses), 2), "net_kes": round(float(income) - float(expenses), 2)},
+        "research": {"trials": trial_count},
+        "currency": "KES",
+        "limitations": ["Sales order value is a pipeline figure, not collected cash.", "Finance totals include only manually recorded entries and are not bank-reconciled.", "Research observations do not establish scientific efficacy."],
+    }
+
+
+@router.get("/admin/settings")
+def get_organisation_settings(db: Session = Depends(get_db)):
+    rows = db.scalars(select(OrganizationSetting)).all()
+    values = {x.setting_key: x.setting_value for x in rows}
+    return {
+        "organisation_name": values.get("organisation_name", "GREENVITA Enterprise"),
+        "contact_email": values.get("contact_email", ""),
+        "phone": values.get("phone", ""),
+        "location": values.get("location", "Nyandarua, Kenya"),
+        "environment": "development",
+        "security_notice": "Development-only settings endpoint. User authentication, role enforcement and audit review are not yet enabled.",
+        "role_matrix": [{"role": "owner", "description": "Organisation ownership (planned)"}, {"role": "admin", "description": "Administration and configuration (planned)"}, {"role": "operator", "description": "Operational records (planned)"}, {"role": "viewer", "description": "Read-only access (planned)"}],
+    }
+
+
+@router.put("/admin/settings")
+def update_organisation_settings(payload: OrganizationSettingsUpdate, db: Session = Depends(get_db)):
+    values = payload.model_dump()
+    for key, value in values.items():
+        row = db.scalar(select(OrganizationSetting).where(OrganizationSetting.setting_key == key))
+        if row:
+            row.setting_value = value
+        else:
+            db.add(OrganizationSetting(setting_key=key, setting_value=value))
+    db.commit()
+    return get_organisation_settings(db)

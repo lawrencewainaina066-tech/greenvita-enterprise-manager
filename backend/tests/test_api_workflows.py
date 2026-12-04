@@ -203,3 +203,69 @@ def test_ai_endpoint_receives_read_only_enterprise_snapshot(client, monkeypatch)
     assert "Compost: 8.0 kg" in captured["context"]
     assert "LOW STOCK" in captured["context"]
     assert "GV-AI-001" in captured["context"]
+
+
+def test_sales_customer_order_and_dispatch_workflow(client):
+    customer = client.post("/api/v1/sales/customers", json={"name": "Demo Farm", "phone": "0700000000", "location": "Nyandarua"})
+    assert customer.status_code == 201
+    customer_id = customer.json()["id"]
+    order = client.post("/api/v1/sales/orders", json={
+        "order_number": "GV-SO-TEST-01", "customer_id": customer_id,
+        "product_code": "GV-NPK", "product_name": "GREENVITA NPK",
+        "quantity": 10, "unit": "L", "unit_price": 250,
+    })
+    assert order.status_code == 201
+    assert order.json()["total_value"] == 2500
+    confirmed = client.patch("/api/v1/sales/orders/GV-SO-TEST-01/status", json={"status": "confirmed"})
+    assert confirmed.status_code == 200
+    missing_ref = client.patch("/api/v1/sales/orders/GV-SO-TEST-01/status", json={"status": "dispatched"})
+    assert missing_ref.status_code == 422
+    dispatched = client.patch("/api/v1/sales/orders/GV-SO-TEST-01/status", json={"status": "dispatched", "dispatch_reference": "DEL-001"})
+    assert dispatched.status_code == 200
+    assert client.get("/api/v1/sales/orders").json()[0]["customer_name"] == "Demo Farm"
+
+
+def test_finance_entries_and_reports_are_separate_from_sales_pipeline(client):
+    income = client.post("/api/v1/finance/entries", json={"entry_type": "income", "category": "Sales receipt", "description": "Demo payment received", "amount": 1500})
+    expense = client.post("/api/v1/finance/entries", json={"entry_type": "expense", "category": "Transport", "description": "Delivery fuel", "amount": 300})
+    assert income.status_code == 201
+    assert expense.status_code == 201
+    summary = client.get("/api/v1/finance/summary").json()
+    assert summary["income_kes"] == 1500
+    assert summary["expenses_kes"] == 300
+    assert summary["net_kes"] == 1200
+    report = client.get("/api/v1/reports/summary").json()
+    assert report["finance"]["net_kes"] == 1200
+    assert "not bank-reconciled" in summary["note"]
+
+
+def test_crop_trial_and_observation_workflow(client):
+    trial = client.post("/api/v1/research/trials", json={
+        "trial_code": "MAIZE-TRIAL-01", "title": "Maize pilot",
+        "crop": "Maize", "site": "Nyandarua",
+        "treatment": "Experimental input", "control": "Untreated control",
+        "start_date": "2026-12-04",
+    })
+    assert trial.status_code == 201
+    trial_id = trial.json()["id"]
+    observation = client.post(f"/api/v1/research/trials/{trial_id}/observations", json={
+        "observed_on": "2026-12-10", "plot_code": "PLOT-A",
+        "metric": "Plant height", "value": 42.5, "unit": "cm",
+    })
+    assert observation.status_code == 201
+    rows = client.get(f"/api/v1/research/trials/{trial_id}/observations")
+    assert rows.status_code == 200
+    assert rows.json()[0]["value"] == 42.5
+
+
+def test_admin_workspace_settings_round_trip(client):
+    saved = client.put("/api/v1/admin/settings", json={
+        "organisation_name": "GREENVITA Nyandarua",
+        "contact_email": "demo@example.test",
+        "phone": "0700000000",
+        "location": "Kipipiri, Nyandarua",
+    })
+    assert saved.status_code == 200
+    assert saved.json()["organisation_name"] == "GREENVITA Nyandarua"
+    assert saved.json()["environment"] == "development"
+    assert "not yet enabled" in saved.json()["security_notice"]

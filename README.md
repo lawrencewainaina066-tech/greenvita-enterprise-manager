@@ -86,9 +86,9 @@ Set `AI_PROVIDER=openai`, add a valid `OPENAI_API_KEY`, and set `AI_MODEL`. API 
 
 ## Current scope and limitations
 
-Working development workflows include biomass harvest recording, inventory item registration, production batch creation, laboratory result recording, dashboard totals, and the GV-001 experimental feedstock calculation. The AI screen connects to a server-side OpenAI Responses API adapter when configured; the API key is never sent to the browser. The model receives a limited read-only enterprise snapshot and cannot mutate operational records.
+Working development workflows include biomass harvest recording, inventory receipts/issues/adjustments, production batch tracking, laboratory result recording, the GV-001 experimental biomass calculation, customer registration, sales orders and dispatch references, a manually maintained income/expense ledger, crop-trial plans and dated observations, organisation profile settings, and consolidated reports with CSV export. Sales, finance, research and administration workflows are presentation-stage development features backed by the local database and API. The public static frontend also has a browser-local simulator with synthetic records; its data is stored in each visitor's browser and is not shared with the presenter. The Windows presentation launcher seeds the local database only when it is empty and skips seeding if existing records are found.
 
-Sales & Distribution, Finance, Reports, Administration and Research & Crop Trials are roadmap placeholders, not completed workflows. Authentication, role-based permissions, tamper-resistant audit controls, inventory lot traceability, backups, monitoring and a security review are not yet implemented. Alembic now runs a baseline schema migration automatically at API container startup; future schema changes must be added as explicit migration revisions. The API intentionally refuses to start with `ENVIRONMENT=production` until these controls are completed.
+Important limitations: the finance ledger is not double-entry accounting, bank-reconciled or audited; sales order totals are a pipeline value rather than proof of payment; crop-trial observations do not establish efficacy; and the administration screen edits a workspace profile only. User authentication, enforced role-based permissions, invitations, tamper-resistant audit controls, inventory lot traceability, backups, monitoring and a security review are not yet implemented. All API write endpoints are development-only and must not be exposed publicly or used for real commercial operations. Alembic runs explicit schema revisions at API startup. The API intentionally refuses to start with `ENVIRONMENT=production` until required security controls are completed.
 
 ## Scientific and regulatory note
 
@@ -107,6 +107,11 @@ The development API includes:
 - Controlled batch progression: planned → in production → awaiting QC → released/rejected. A laboratory result must exist before release consideration; this is not an automated quality pass.
 - Laboratory result recording and retrieval by batch.
 - GV-001 experimental biomass calculation and an AI provider status boundary.
+- Customer and sales order workflows, with confirmation and dispatch-reference tracking.
+- Manual income/expense ledger and finance summary endpoints.
+- Crop-trial registration and observation logging.
+- Organisation profile settings and proposed role descriptions (not enforced permissions).
+- Consolidated management report endpoint with CSV export from the frontend.
 
 Inventory movement examples:
 - `POST /api/v1/inventory/{item_id}/movements` with `movement_type=receipt` or `issue` and a positive quantity.
