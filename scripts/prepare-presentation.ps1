@@ -57,6 +57,10 @@ if (-not $healthy) {
   throw "API did not become healthy. Review the logs above."
 }
 
+Write-Host "Preparing synthetic presentation records (only if the local database is empty)..." -ForegroundColor Cyan
+docker compose exec -T api python scripts/seed_presentation.py
+if ($LASTEXITCODE -ne 0) { throw "Presentation data preparation failed. Existing data has not been deleted." }
+
 Write-Host "Checking frontend production build..." -ForegroundColor Cyan
 Push-Location "apps/web"
 try {
